@@ -1,3 +1,4 @@
 cd "C:\Users\yas\Documents\AllDocuments\Coding_Projects\TradingView2.0\api"
-uvicorn app.main:app --reload
+c:\Users\yas\Documents\AllDocuments\Coding_Projects\TradingView2.0\api\.venv\Scripts\Activate.ps1
+uvicorn app.main:app --reload --port 8173
 npm run dev

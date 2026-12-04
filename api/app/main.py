@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app import models
-from app.database import Base, StateBase, engine, state_engine
+from app.database import Base, StateBase, create_tables, engine, state_engine
 from app.routers import (
     arithmetic_router,
     chart_state_router,
@@ -18,8 +18,8 @@ from app.routers import (
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    Base.metadata.create_all(bind=engine)
-    StateBase.metadata.create_all(bind=state_engine)
+    create_tables(Base, engine)
+    create_tables(StateBase, state_engine)
     yield
 
 

@@ -49,14 +49,18 @@ export type ChartTheme = keyof typeof themes
 
 const PRICE_PANE_ID = 'price'
 
-const AUTO_BY_DEFAULT: ReadonlySet<string> = new Set(['macd'])
+const AUTO_BY_DEFAULT: ReadonlySet<string> = new Set()
 
-function applyAutoScale(chart: IChartApi, paneIds: string[], autoPanes: Record<string, boolean>) {
-  paneIds.forEach((id, i) => {
-    if (autoPanes[id] && paneExists(chart, i)) {
-      chart.priceScale('right', i).applyOptions({ autoScale: true })
-    }
-  })
+const VERTICAL_DRAG_THRESHOLD_PX = 6
+
+function manuallyScaledPanes(
+  chart: IChartApi,
+  paneIds: string[],
+  autoPanes: Record<string, boolean>,
+) {
+  return paneIds.filter(
+    (id, i) => autoPanes[id] && paneExists(chart, i) && !chart.priceScale('right', i).options().autoScale,
+  )
 }
 
 function paneExists(chart: IChartApi, index: number) {
@@ -212,7 +216,7 @@ export function PriceChart({
   )
   const [autoPanes, setAutoPanes] = useState<Record<string, boolean>>({})
   const isAuto = (id: string) => autoPanes[id] ?? AUTO_BY_DEFAULT.has(id)
-  const [paneTops, setPaneTops] = useState<number[]>([])
+  const [paneBottoms, setPaneBottoms] = useState<number[]>([])
   const autoStateRef = useRef({ paneIds: [] as string[], autoPanes })
   const prevAutoPanesRef = useRef<Record<string, boolean>>({})
   const [hovered, setHovered] = useState<HoveredBar | null>(null)
@@ -224,6 +228,7 @@ export function PriceChart({
       handleScale: { axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: true },
       timeScale: {
         rightOffset: 5,
+        rightBarStaysOnScroll: true,
         timeVisible: false,
         lockVisibleTimeRangeOnResize: true,
         minBarSpacing: 0.01,
@@ -250,11 +255,69 @@ export function PriceChart({
     chart.priceScale('right').applyOptions({ scaleMargins: { top: 0.1, bottom: 0.25 } })
     chartRef.current = chart
 
-    const reapplyAutoScale = () => {
+    const releaseManuallyScaled = () => {
       const { paneIds, autoPanes } = autoStateRef.current
-      applyAutoScale(chart, paneIds, autoPanes)
+      const released = manuallyScaledPanes(chart, paneIds, autoPanes)
+      if (released.length > 0) {
+        setAutoPanes((prev) => ({ ...prev, ...Object.fromEntries(released.map((id) => [id, false])) }))
+      }
     }
-    window.addEventListener('pointerup', reapplyAutoScale)
+    window.addEventListener('pointerup', releaseManuallyScaled)
+
+    const container = containerRef.current!
+    let verticalDrag: {
+      pointerId: number
+      pane: number
+      x: number
+      y: number
+      height: number
+      range: { from: number; to: number } | null
+    } | null = null
+    const paneAt = (clientX: number, clientY: number) => {
+      const rect = container.getBoundingClientRect()
+      if (clientX - rect.left > chart.timeScale().width()) return -1
+      return chart.panes().findIndex((pane) => {
+        const r = pane.getHTMLElement()?.getBoundingClientRect()
+        return !!r && clientY >= r.top && clientY < r.bottom
+      })
+    }
+    const startVerticalDrag = (e: PointerEvent) => {
+      verticalDrag = null
+      if (e.button !== 0 || onDragPriceRef.current) return
+      const pane = paneAt(e.clientX, e.clientY)
+      if (pane < 0 || !chart.priceScale('right', pane).options().autoScale) return
+      const height = chart.panes()[pane].getHeight()
+      verticalDrag = { pointerId: e.pointerId, pane, x: e.clientX, y: e.clientY, height, range: null }
+    }
+    const moveVerticalDrag = (e: PointerEvent) => {
+      if (!verticalDrag || verticalDrag.pointerId !== e.pointerId) return
+      const scale = chart.priceScale('right', verticalDrag.pane)
+      const dy = e.clientY - verticalDrag.y
+      if (!verticalDrag.range) {
+        const dx = e.clientX - verticalDrag.x
+        if (Math.abs(dy) < VERTICAL_DRAG_THRESHOLD_PX || Math.abs(dy) < Math.abs(dx)) return
+        const range = scale.getVisibleRange()
+        if (!range) return
+        scale.setAutoScale(false)
+        verticalDrag.range = range
+      }
+      const { from, to } = verticalDrag.range
+      const share = dy / verticalDrag.height
+      if (scale.options().mode === PriceScaleMode.Logarithmic && from > 0 && to > 0) {
+        const factor = (to / from) ** share
+        scale.setVisibleRange({ from: from * factor, to: to * factor })
+      } else {
+        const shift = (to - from) * share
+        scale.setVisibleRange({ from: from + shift, to: to + shift })
+      }
+    }
+    const endVerticalDrag = () => {
+      verticalDrag = null
+    }
+    container.addEventListener('pointerdown', startVerticalDrag, true)
+    window.addEventListener('pointermove', moveVerticalDrag)
+    window.addEventListener('pointerup', endVerticalDrag)
+    window.addEventListener('pointercancel', endVerticalDrag)
 
     const placeBand = () => positionBand(chart, bandRef.current, changeBandRef.current)
     chart.timeScale().subscribeVisibleLogicalRangeChange(placeBand)
@@ -279,7 +342,6 @@ export function PriceChart({
     })
 
     chart.timeScale().subscribeVisibleTimeRangeChange((range) => {
-      reapplyAutoScale()
       if (range && shownChartRef.current) {
         onRangeChangeRef.current(shownChartRef.current, {
           from: range.from as number,
@@ -316,7 +378,11 @@ export function PriceChart({
 
     const lineSeries = lineSeriesRef.current
     return () => {
-      window.removeEventListener('pointerup', reapplyAutoScale)
+      window.removeEventListener('pointerup', releaseManuallyScaled)
+      container.removeEventListener('pointerdown', startVerticalDrag, true)
+      window.removeEventListener('pointermove', moveVerticalDrag)
+      window.removeEventListener('pointerup', endVerticalDrag)
+      window.removeEventListener('pointercancel', endVerticalDrag)
       chart.remove()
       chartRef.current = null
       lineSeries.clear()
@@ -584,11 +650,11 @@ export function PriceChart({
     if (!chart || !container) return
     const measure = () => {
       const base = container.getBoundingClientRect().top
-      const tops = chart
+      const bottoms = chart
         .panes()
-        .map((pane) => (pane.getHTMLElement()?.getBoundingClientRect().top ?? base) - base)
-      setPaneTops((prev) =>
-        prev.length === tops.length && prev.every((t, i) => t === tops[i]) ? prev : tops,
+        .map((pane) => (pane.getHTMLElement()?.getBoundingClientRect().bottom ?? base) - base)
+      setPaneBottoms((prev) =>
+        prev.length === bottoms.length && prev.every((b, i) => b === bottoms[i]) ? prev : bottoms,
       )
     }
     const observer = new ResizeObserver(measure)
@@ -635,16 +701,16 @@ export function PriceChart({
         </div>
       )}
       {panes.map((pane, i) =>
-        paneTops[i] === undefined ? null : (
+        paneBottoms[i] === undefined ? null : (
           <button
             key={pane.id}
             type="button"
             className={`pane-auto ${isAuto(pane.id) ? 'active' : ''}`}
-            style={{ top: paneTops[i] + 6 }}
+            style={{ top: paneBottoms[i] - 4 }}
             onClick={() => setAutoPanes((prev) => ({ ...prev, [pane.id]: !isAuto(pane.id) }))}
-            title="Keep this pane's price axis fitted to the visible bars"
+            title={`${pane.label}: keep this pane's y-axis fitted to the visible bars`}
           >
-            {pane.label} · Auto
+            Auto
           </button>
         ),
       )}

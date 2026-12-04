@@ -9,7 +9,11 @@ export function isFormula(input: string) {
 }
 
 export function normalizeTicker(input: string) {
-  return input.replace(/\s+/g, '').toUpperCase()
+  return input
+    .replace(/\s+/g, '')
+    .toUpperCase()
+    .replace(/CRYPTO:([A-Z0-9]+?)USD(?![A-Z])/g, '$1-USD')
+    .replace(/[A-Z0-9_]+:/g, '')
 }
 
 export const symbolApi = {

@@ -20,6 +20,10 @@ class SavedViewService:
             normalize(data.ticker), data.interval, data.range_from, data.range_to
         )
 
+    def reorder_views(self, view_ids: list[int]) -> list[SavedView]:
+        self.repository.reorder(view_ids)
+        return self.repository.list()
+
     def delete_view(self, view_id: int) -> None:
         view = self.repository.get(view_id)
         if view is None:

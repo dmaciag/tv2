@@ -216,15 +216,17 @@
 
 .pane-auto {
   position: absolute;
-  left: 8px;
+  right: 4px;
+  transform: translateY(-100%);
   z-index: 3;
-  padding: 2px 8px;
+  padding: 1px 6px;
+  line-height: 14px;
   border: 1px solid var(--panel-border);
   border-radius: 4px;
   background: color-mix(in srgb, var(--panel-bg) 80%, transparent);
   color: inherit;
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
   cursor: pointer;
 }
 

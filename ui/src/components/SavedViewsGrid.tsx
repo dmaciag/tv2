@@ -6,6 +6,7 @@ import {
   themeQuartz,
   type ColDef,
   type ICellRendererParams,
+  type RowDragEndEvent,
 } from 'ag-grid-community'
 import { AgGridReact } from 'ag-grid-react'
 import type { SavedView } from '../api/savedViewApi'
@@ -45,12 +46,13 @@ interface Props {
   panels: { id: string; label: string }[]
   onOpen: (view: SavedView, panelId: string) => void
   onDelete: (view: SavedView) => void
+  onReorder: (ids: number[]) => void
 }
 
-export function SavedViewsGrid({ views, panels, onOpen, onDelete }: Props) {
+export function SavedViewsGrid({ views, panels, onOpen, onDelete, onReorder }: Props) {
   const columnDefs = useMemo<ColDef<SavedView>[]>(
     () => [
-      { field: 'ticker', headerName: 'Ticker', flex: 1.4, minWidth: 120 },
+      { field: 'ticker', headerName: 'Ticker', flex: 1.4, minWidth: 120, rowDrag: true },
       {
         field: 'interval',
         headerName: 'Timeframe',
@@ -77,7 +79,6 @@ export function SavedViewsGrid({ views, panels, onOpen, onDelete }: Props) {
         headerName: 'Saved',
         flex: 1.4,
         minWidth: 160,
-        sort: 'desc',
         valueFormatter: (p) =>
           p.value
             ? new Date(/Z|[+-]\d\d:?\d\d$/.test(p.value) ? p.value : `${p.value}Z`).toLocaleString()
@@ -114,6 +115,12 @@ export function SavedViewsGrid({ views, panels, onOpen, onDelete }: Props) {
     [],
   )
 
+  function handleRowDragEnd(e: RowDragEndEvent<SavedView>) {
+    const ids: number[] = []
+    e.api.forEachNode((node) => node.data && ids.push(node.data.id))
+    onReorder(ids)
+  }
+
   return (
     <section className="saved-views">
       <h2>Saved views</h2>
@@ -122,7 +129,9 @@ export function SavedViewsGrid({ views, panels, onOpen, onDelete }: Props) {
         rowData={views}
         columnDefs={columnDefs}
         getRowId={(p) => String(p.data.id)}
-        defaultColDef={{ sortable: true, filter: true, resizable: true }}
+        defaultColDef={{ sortable: false, filter: true, resizable: true }}
+        rowDragManaged
+        onRowDragEnd={handleRowDragEnd}
         domLayout="autoHeight"
         overlayNoRowsTemplate="No saved views yet. Press Add on a chart to save its ticker, timeframe and window."
       />

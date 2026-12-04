@@ -436,6 +436,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
     const ticker = normalizeTicker(tickerInput)
+    setTickerInput(ticker)
     if (ticker) setQuery({ ticker, timeframe, force })
   }
 

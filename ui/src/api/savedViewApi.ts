@@ -10,6 +10,7 @@ export interface SavedViewInput {
 
 export interface SavedView extends SavedViewInput {
   id: number
+  position: number
   updated_at: string
 }
 
@@ -19,5 +20,7 @@ export const savedViewApi = {
   list: () => request<SavedView[]>(BASE_URL),
   save: (view: SavedViewInput) =>
     request<SavedView>(BASE_URL, { method: 'PUT', body: JSON.stringify(view) }),
+  reorder: (ids: number[]) =>
+    request<SavedView[]>(`${BASE_URL}/order`, { method: 'PUT', body: JSON.stringify({ ids }) }),
   remove: (id: number) => request<void>(`${BASE_URL}/${id}`, { method: 'DELETE' }),
 }

@@ -50,6 +50,17 @@ function App() {
     [refreshViews],
   )
 
+  const reorderViews = useCallback(
+    (ids: number[]) => {
+      setViews((prev) => {
+        const byId = new Map(prev.map((v) => [v.id, v]))
+        return ids.flatMap((id) => byId.get(id) ?? [])
+      })
+      savedViewApi.reorder(ids).then(setViews).catch(refreshViews)
+    },
+    [refreshViews],
+  )
+
   return (
     <main>
       <h1>Stock Charts Dmac</h1>
@@ -65,7 +76,13 @@ function App() {
           />
         ))}
       </div>
-      <SavedViewsGrid views={views} panels={PANELS} onOpen={openView} onDelete={deleteView} />
+      <SavedViewsGrid
+        views={views}
+        panels={PANELS}
+        onOpen={openView}
+        onDelete={deleteView}
+        onReorder={reorderViews}
+      />
     </main>
   )
 }
