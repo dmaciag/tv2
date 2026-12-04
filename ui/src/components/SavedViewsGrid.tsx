@@ -90,7 +90,7 @@ export function SavedViewsGrid({ views, panels, onOpen, onDelete, onReorder }: P
         sortable: false,
         filter: false,
         resizable: false,
-        minWidth: 220,
+        minWidth: 90 + 70 * panels.length, // an Open button per shown chart, plus Delete
         flex: 1.6,
         cellRenderer: (p: ICellRendererParams<SavedView>) =>
           p.data && (

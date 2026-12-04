@@ -21,14 +21,29 @@ export const INTRADAY_TIMEFRAMES: ReadonlySet<Timeframe> = new Set(['1h', '4h'])
 
 export type Timeframe = (typeof TIMEFRAMES)[number]['value']
 
+/**
+ * Timeframes calculated in the browser: `size` bars of `base` merged into one. `column` is the real timeframe
+ * the button sits above, and `row` how far above it (6H is built from 1H bars but sits above 4H).
+ */
 export const SYNTHETIC_TIMEFRAMES = [
-  { label: '2H', value: '2h', base: '1h' },
-  { label: '8H', value: '8h', base: '4h' },
-  { label: '2D', value: '2d', base: '1d' },
-  { label: '2W', value: '2wk', base: '1wk' },
-  { label: '2M', value: '2mo', base: '1mo' },
-  { label: '6M', value: '6mo', base: '3mo' },
-] as const satisfies readonly { label: string; value: string; base: Timeframe }[]
+  { label: '2H', value: '2h', base: '1h', size: 2, column: '1h', row: 1 },
+  { label: '3H', value: '3h', base: '1h', size: 3, column: '1h', row: 2 },
+  { label: '6H', value: '6h', base: '1h', size: 6, column: '4h', row: 2 },
+  { label: '8H', value: '8h', base: '4h', size: 2, column: '4h', row: 1 },
+  { label: '2D', value: '2d', base: '1d', size: 2, column: '1d', row: 1 },
+  { label: '3D', value: '3d', base: '1d', size: 3, column: '1d', row: 2 },
+  { label: '2W', value: '2wk', base: '1wk', size: 2, column: '1wk', row: 1 },
+  { label: '3W', value: '3wk', base: '1wk', size: 3, column: '1wk', row: 2 },
+  { label: '2M', value: '2mo', base: '1mo', size: 2, column: '1mo', row: 1 },
+  { label: '6M', value: '6mo', base: '3mo', size: 2, column: '3mo', row: 1 },
+] as const satisfies readonly {
+  label: string
+  value: string
+  base: Timeframe
+  size: number
+  column: Timeframe
+  row: 1 | 2
+}[]
 
 export type SyntheticTimeframe = (typeof SYNTHETIC_TIMEFRAMES)[number]['value']
 

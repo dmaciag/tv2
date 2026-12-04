@@ -11,7 +11,8 @@ function barMonth(time: number) {
   return date.getUTCFullYear() * 12 + date.getUTCMonth()
 }
 
-function groupKeys(candles: Candle[], base: Timeframe): (number | string)[] {
+/** One key per candle; neighbours with the same key are merged. Each group holds `size` bars of `base`. */
+function groupKeys(candles: Candle[], base: Timeframe, size: number): (number | string)[] {
   switch (base) {
     case '1h':
     case '4h': {
@@ -21,22 +22,22 @@ function groupKeys(candles: Candle[], base: Timeframe): (number | string)[] {
         const d = new Date(c.time * 1000).toISOString().slice(0, 10)
         slot = d === day ? slot + 1 : 0
         day = d
-        return `${d}:${Math.floor(slot / 2)}`
+        return `${d}:${Math.floor(slot / size)}`
       })
     }
     case '1d':
-      return candles.map((_, i) => Math.floor(i / 2))
+      return candles.map((_, i) => Math.floor(i / size))
     case '1wk':
-      return candles.map((c) => Math.floor((barDay(c.time) + 3) / 14))
+      return candles.map((c) => Math.floor((barDay(c.time) + 3) / (7 * size)))
     case '1mo':
-      return candles.map((c) => Math.floor(barMonth(c.time) / 2))
+      return candles.map((c) => Math.floor(barMonth(c.time) / size))
     case '3mo':
-      return candles.map((c) => Math.floor(barMonth(c.time) / 6))
+      return candles.map((c) => Math.floor(barMonth(c.time) / (3 * size)))
   }
 }
 
-export function mergeCandles(candles: Candle[], base: Timeframe): Candle[] {
-  const keys = groupKeys(candles, base)
+export function mergeCandles(candles: Candle[], base: Timeframe, size: number): Candle[] {
+  const keys = groupKeys(candles, base, size)
   const merged: Candle[] = []
   candles.forEach((c, i) => {
     const bar = merged[merged.length - 1]

@@ -21,8 +21,8 @@ import {
 } from '../types/candle'
 import { shiftCandles } from '../types/priceShift'
 import { mergeCandles } from '../types/synthetic'
+import { scaleCandles, zeroBaseFactor } from '../types/zeroBase'
 import { ExplodeModal, type ExplodeState } from './ExplodeModal'
-import type { ChartPoint } from './fibPrimitive'
 import { PriceChart, type ChartTheme, type ChartView } from './PriceChart'
 import './ChartPanel.css'
 
@@ -47,17 +47,17 @@ interface Query {
 const chartKey = (chart: ChartRef) => `${chart.ticker}:${chart.interval}`
 const syntheticKey = (ticker: string, timeframe: ChartTimeframe) => `${ticker}:${timeframe}`
 
+// The real timeframes along the bottom row, the calculated ones stacked above them.
+const TIMEFRAME_ROWS = 3
 const TIMEFRAME_COLUMNS = TIMEFRAMES.map((tf) => ({
   real: tf,
-  synthetic: SYNTHETIC_TIMEFRAMES.find((s) => s.base === tf.value),
+  synthetic: SYNTHETIC_TIMEFRAMES.filter((s) => s.column === tf.value),
 }))
 
 type ChangeState =
   | { phase: 'left' }
   | { phase: 'right'; from: number }
   | { phase: 'drag'; from: number; to: number; factor: number; committed: number; seed: number }
-
-const FIB_POINTS = 2
 
 const RECALC_DELAY_MS = 150
 
@@ -111,8 +111,8 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
   const [change, setChange] = useState<ChangeState | null>(null)
   const [editedIndicators, setEditedIndicators] = useState<IndicatorResult[] | null>(null)
   const recalcRequestRef = useRef(0)
+  const [zeroFactor, setZeroFactor] = useState<number | null>(null) // set while Zero base is on
 
-  const [fib, setFib] = useState<{ points: ChartPoint[]; hover: ChartPoint | null } | null>(null)
 
   const [fractal, setFractal] = useState<FractalState | null>(null)
   const fractalRequestRef = useRef(0)
@@ -176,7 +176,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
       rangesRef.current.get(chartKey(chart))
     const loadData = symbolApi.chart(query.ticker, base, query.force).then(async (data) => {
       if (!synthetic) return data
-      const candles = mergeCandles(data.candles, base)
+      const candles = mergeCandles(data.candles, base, SYNTHETIC_BY_VALUE[shownTimeframe].size)
       const ids = data.indicators.map((i) => i.id)
       return { ...data, candles, indicators: await indicatorApi.calculate(candles, ids) }
     })
@@ -189,8 +189,8 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         const shown: ChartRef = { ticker: data.ticker, interval: data.interval }
         setLoaded({ query, data, view: { chart: shown, range } })
         setChange(null)
+        setZeroFactor(null)
         setEditedIndicators(null)
-        setFib(null)
         if (!synthetic) chartStateApi.setPanel(panelId, shown).catch(() => {})
       })
       .catch((err: Error) => !stale && setFailed({ query, message: err.message }))
@@ -204,9 +204,13 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
   const { candles, indicators } = loaded?.data ?? NO_DATA
   const timeframe = query?.timeframe ?? defaultChart.interval
 
-  const shownCandles = useMemo(
+  const changedCandles = useMemo(
     () => (change?.phase === 'drag' ? shiftCandles(candles, change) : candles),
     [candles, change],
+  )
+  const shownCandles = useMemo(
+    () => (zeroFactor === null ? changedCandles : scaleCandles(changedCandles, zeroFactor)),
+    [changedCandles, zeroFactor],
   )
   const edited = shownCandles !== candles
   const shownIndicators = edited ? (editedIndicators ?? indicators) : indicators
@@ -228,40 +232,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
     recalcRequestRef.current++
     setEditedIndicators(null)
     setChange({ phase: 'left' })
-    if (fibPicking) setFib(null)
   }
-
-  const fibPicking = !!fib && fib.points.length < FIB_POINTS
-  const fibPoints = useMemo(
-    () => (fib?.hover && fibPicking ? [...fib.points, fib.hover] : (fib?.points ?? [])),
-    [fib, fibPicking],
-  )
-  const fibHint = !fib
-    ? null
-    : ['Fib: click the top', 'Fib: click the bottom', 'Fib: click Fib again to clear'][
-        fib.points.length
-      ]
-
-  function handleFib() {
-    if (fib) {
-      setFib(null)
-      return
-    }
-    if (change && change.phase !== 'drag') clearChange()
-    setFib({ points: [], hover: null })
-  }
-
-  const pickFibPoint = useCallback((point: ChartPoint) => {
-    setFib((f) =>
-      f && f.points.length < FIB_POINTS ? { points: [...f.points, point], hover: null } : f,
-    )
-  }, [])
-
-  const hoverFibPoint = useCallback((point: ChartPoint | null) => {
-    setFib((f) =>
-      f && f.points.length > 0 && f.points.length < FIB_POINTS ? { ...f, hover: point } : f,
-    )
-  }, [])
 
   function clearChange() {
     recalcRequestRef.current++
@@ -321,6 +292,23 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         : shownFractal?.status === 'error'
           ? `Fractal: ${shownFractal.message}`
           : null
+
+  /** Rescale so the lowest price now in view is 1; press again to go back to real prices. */
+  function handleZeroBase() {
+    recalcRequestRef.current++
+    setEditedIndicators(null)
+    if (zeroFactor !== null) {
+      setZeroFactor(null)
+      return
+    }
+    const range = loaded && rangesRef.current.get(
+      shownSynthetic
+        ? syntheticKey(loaded.query.ticker, shownSynthetic.value)
+        : chartKey(loaded.view.chart),
+    )
+    const visible = range ? shownCandles.filter((c) => c.time >= range.from && c.time <= range.to) : shownCandles
+    setZeroFactor(zeroBaseFactor(visible.length > 0 ? visible : shownCandles))
+  }
 
   function handleFractal() {
     const request = ++fractalRequestRef.current
@@ -456,19 +444,19 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         />
         <div className="timeframes" role="group" aria-label="Timeframe">
           {TIMEFRAME_COLUMNS.flatMap(({ real, synthetic }, column) =>
-            [synthetic, real].map(
-              (tf, row) =>
+            [...synthetic, real].map(
+              (tf) =>
                 tf && (
                   <button
                     key={tf.value}
                     type="button"
-                    className={`${row === 0 ? 'synthetic' : ''} ${tf.value === timeframe ? 'active' : ''}`}
-                    style={{ gridRow: row + 1, gridColumn: column + 1 }}
+                    className={`${'base' in tf ? 'synthetic' : ''} ${tf.value === timeframe ? 'active' : ''}`}
+                    style={{ gridRow: TIMEFRAME_ROWS - ('base' in tf ? tf.row : 0), gridColumn: column + 1 }}
                     aria-pressed={tf.value === timeframe}
                     disabled={!query}
                     title={
                       'base' in tf
-                        ? `Synthetic: pairs of ${INTERVAL_LABELS[tf.base]} bars merged in the browser. Not cached or saved; Explode is off.`
+                        ? `Synthetic: every ${tf.size} ${INTERVAL_LABELS[tf.base]} bars merged in the browser. Not cached or saved; Explode is off.`
                         : undefined
                     }
                     onClick={() => query && setQuery({ ...query, timeframe: tf.value, force })}
@@ -513,15 +501,6 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         )}
         <button
           type="button"
-          className={fib ? 'active' : ''}
-          onClick={handleFib}
-          disabled={candles.length === 0}
-          title="Draw Fibonacci levels: click the top, then the bottom. 0 is the bottom, 1 the top, and the levels continue above it. Click again to clear."
-        >
-          Fib
-        </button>
-        <button
-          type="button"
           className={shownFractal ? 'active' : ''}
           onClick={handleFractal}
           disabled={candles.length === 0}
@@ -538,6 +517,15 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
           Explode
         </button>
 
+        <button
+          type="button"
+          className={zeroFactor !== null ? 'active' : ''}
+          onClick={handleZeroBase}
+          disabled={candles.length === 0}
+          title="Rescale every price so the lowest one now in view becomes 1. Click again for the real prices."
+        >
+          Zero base
+        </button>
         <button
           type="button"
           className={logScale ? 'active' : ''}
@@ -574,7 +562,9 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
             </span>
           )}
           {changeHint && <span className="change-hint">{changeHint}</span>}
-          {fibHint && <span className="change-hint">{fibHint}</span>}
+          {zeroFactor !== null && (
+            <span className="change-hint">Zero base: 1 = {Number((1 / zeroFactor).toPrecision(6))}</span>
+          )}
           {fractalHint && <span className="fractal-hint">{fractalHint}</span>}
           <span className="chart-source">
             {SOURCE_LABELS[loaded.data.source]}{' '}
@@ -592,15 +582,14 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         view={loaded?.view ?? null}
         changeBand={changeBand}
         boxes={fractalBoxes}
-        fibPoints={fibPoints}
-        onPickPoint={fibPicking ? pickFibPoint : undefined}
-        onHoverPoint={fibPicking && fib.points.length > 0 ? hoverFibPoint : undefined}
+        indicatorStretch={2}
         onPickTime={change?.phase === 'left' || change?.phase === 'right' ? pickChangeEdge : undefined}
         onDragPrice={change?.phase === 'drag' ? dragChange : undefined}
         onVisibleRangeChange={handleRangeChange}
         theme={theme}
         logScale={logScale}
         resetKey={resetKey}
+        priceFactor={zeroFactor ?? 1}
       />
 
       {explode && (

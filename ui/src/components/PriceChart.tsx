@@ -9,7 +9,6 @@ import {
   LineStyle,
   MismatchDirection,
   PriceScaleMode,
-  type CandlestickData,
   type IChartApi,
   type ISeriesApi,
   type Logical,
@@ -20,7 +19,6 @@ import type { ChartRef, TimeRange } from '../api/chartStateApi'
 import { INTRADAY_TIMEFRAMES, type Candle, type IndicatorResult } from '../types/candle'
 import { BoxesPrimitive, type PriceBox } from './boxesPrimitive'
 import { publishCrosshairTime, subscribeCrosshairTime } from './crosshairSync'
-import { FibPrimitive, type ChartPoint } from './fibPrimitive'
 
 const UP = '#26a69a'
 const DOWN = '#ef5350'
@@ -39,6 +37,10 @@ const REFERENCE_LEVELS: Record<string, number[]> = {
 }
 
 const PRICE_PANE_STRETCH = 3
+
+// Indicator panes from the top down; any not listed follow in the order they arrive.
+const PANE_ORDER = ['macd', 'adx']
+const paneRank = (id: string) => (PANE_ORDER.indexOf(id) + 1 || PANE_ORDER.length + 1)
 
 const themes = {
   dark: { background: '#131722', text: '#d1d4dc', grid: '#2a2e39', border: '#363a45' },
@@ -84,6 +86,21 @@ function formatBarTime(time: number, withClock: boolean) {
     ...(withClock && { hour: '2-digit', minute: '2-digit' }),
     timeZone: 'UTC',
   })
+}
+
+function hoveredBar(
+  chart: IChartApi,
+  bar: Omit<HoveredBar, 'time' | 'right'> & { time: number },
+  interval: ChartRef['interval'] | undefined,
+): HoveredBar {
+  return {
+    time: formatBarTime(bar.time, !!interval && INTRADAY_TIMEFRAMES.has(interval)),
+    open: bar.open,
+    high: bar.high,
+    low: bar.low,
+    close: bar.close,
+    right: chart.priceScale('right').width() + 8,
+  }
 }
 
 export interface ChangeBand {
@@ -139,38 +156,21 @@ interface Props {
   onDragPrice?: (ratio: number, done: boolean) => void
   crosshairSyncId?: string
   boxes?: PriceBox[]
-  fibPoints?: ChartPoint[]
-  onPickPoint?: (point: ChartPoint) => void
-  onHoverPoint?: (point: ChartPoint | null) => void
+  /** Height of each indicator pane relative to the price pane's 3. */
+  indicatorStretch?: number
+  /** What the prices have been multiplied by; the price axis refits when it changes. */
+  priceFactor?: number
 }
 
 const NO_BOXES: PriceBox[] = []
-const NO_POINTS: ChartPoint[] = []
-
-function snappedPoint(
-  series: ISeriesApi<'Candlestick'>,
-  logical: number,
-  y: number,
-): ChartPoint | null {
-  const index = Math.round(logical)
-  const bar =
-    series.dataByIndex(index, MismatchDirection.NearestLeft) ??
-    series.dataByIndex(index, MismatchDirection.NearestRight)
-  if (!bar || !('high' in bar)) return null
-  const { high, low } = bar as CandlestickData
-  const price = series.coordinateToPrice(y)
-  const nearHigh = price !== null && Math.abs(price - high) < Math.abs(price - low)
-  return { time: bar.time as number, price: nearHigh ? high : low }
-}
 
 export function PriceChart({
   crosshairSyncId,
   boxes = NO_BOXES,
-  fibPoints = NO_POINTS,
-  onPickPoint,
-  onHoverPoint,
+  indicatorStretch = 1,
+  priceFactor = 1,
   candles,
-  indicators,
+  indicators: unorderedIndicators,
   view,
   onVisibleRangeChange,
   theme,
@@ -191,9 +191,6 @@ export function PriceChart({
 
   const onPickTimeRef = useRef(onPickTime)
   const onDragPriceRef = useRef(onDragPrice)
-  const onPickPointRef = useRef(onPickPoint)
-  const onHoverPointRef = useRef(onHoverPoint)
-  const fibPrimitiveRef = useRef<FibPrimitive | null>(null)
   const bandRef = useRef<HTMLDivElement>(null)
   const changeBandRef = useRef(changeBand)
   const candlesRef = useRef(candles)
@@ -203,9 +200,12 @@ export function PriceChart({
     onRangeChangeRef.current = onVisibleRangeChange
     onPickTimeRef.current = onPickTime
     onDragPriceRef.current = onDragPrice
-    onPickPointRef.current = onPickPoint
-    onHoverPointRef.current = onHoverPoint
-  }, [onVisibleRangeChange, onPickTime, onDragPrice, onPickPoint, onHoverPoint])
+  }, [onVisibleRangeChange, onPickTime, onDragPrice])
+
+  const indicators = useMemo(
+    () => [...unorderedIndicators].sort((a, b) => paneRank(a.id) - paneRank(b.id)),
+    [unorderedIndicators],
+  )
 
   const panes = useMemo(
     () => [
@@ -224,7 +224,7 @@ export function PriceChart({
   useEffect(() => {
     const chart = createChart(containerRef.current!, {
       autoSize: true,
-      crosshair: { mode: CrosshairMode.Normal },
+      crosshair: { mode: CrosshairMode.Normal, vertLine: { style: LineStyle.Dotted } },
       handleScale: { axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: true },
       timeScale: {
         rightOffset: 5,
@@ -243,8 +243,6 @@ export function PriceChart({
     })
     boxesPrimitiveRef.current = new BoxesPrimitive()
     candleSeriesRef.current.attachPrimitive(boxesPrimitiveRef.current)
-    fibPrimitiveRef.current = new FibPrimitive()
-    candleSeriesRef.current.attachPrimitive(fibPrimitiveRef.current)
     volumeSeriesRef.current = chart.addSeries(HistogramSeries, {
       priceScaleId: '',
       priceFormat: { type: 'volume' },
@@ -324,13 +322,6 @@ export function PriceChart({
     chart.timeScale().subscribeSizeChange(placeBand)
 
     chart.subscribeClick((param) => {
-      const pickPoint = onPickPointRef.current
-      const pointSeries = candleSeriesRef.current
-      if (pickPoint && pointSeries && param.logical !== undefined && param.point) {
-        const point = snappedPoint(pointSeries, param.logical, param.point.y)
-        if (point) pickPoint(point)
-      }
-
       const pick = onPickTimeRef.current
       const series = candleSeriesRef.current
       if (!pick || !series || param.logical === undefined) return
@@ -351,29 +342,12 @@ export function PriceChart({
     })
 
     chart.subscribeCrosshairMove((param) => {
-      const hoverPoint = onHoverPointRef.current
-      if (hoverPoint && candleSeriesRef.current) {
-        hoverPoint(
-          param.logical !== undefined && param.point
-            ? snappedPoint(candleSeriesRef.current, param.logical, param.point.y)
-            : null,
-        )
-      }
-
       const bar = candleSeriesRef.current && param.seriesData.get(candleSeriesRef.current)
       if (!bar || !('open' in bar)) {
         setHovered(null)
         return
       }
-      const interval = shownChartRef.current?.interval
-      setHovered({
-        time: formatBarTime(bar.time as number, !!interval && INTRADAY_TIMEFRAMES.has(interval)),
-        open: bar.open,
-        high: bar.high,
-        low: bar.low,
-        close: bar.close,
-        right: chart.priceScale('right').width() + 8,
-      })
+      setHovered(hoveredBar(chart, { ...bar, time: bar.time as number }, shownChartRef.current?.interval))
     })
 
     const lineSeries = lineSeriesRef.current
@@ -434,13 +408,14 @@ export function PriceChart({
     )
   }, [candles, view])
 
+  // A manually positioned price axis would leave rescaled bars off screen.
+  useEffect(() => {
+    chartRef.current?.priceScale('right', 0).applyOptions({ autoScale: true })
+  }, [priceFactor])
+
   useEffect(() => {
     boxesPrimitiveRef.current?.setBoxes(boxes)
   }, [boxes])
-
-  useEffect(() => {
-    fibPrimitiveRef.current?.setPoints(fibPoints)
-  }, [fibPoints])
 
   useEffect(() => {
     changeBandRef.current = changeBand
@@ -512,6 +487,7 @@ export function PriceChart({
       showingSynced = false
       chart.clearCrosshairPosition()
       showHorzLine(true)
+      setHovered(null)
     }
 
     const onMove = (param: MouseEventParams) => {
@@ -539,6 +515,7 @@ export function PriceChart({
         showHorzLine(false)
       }
       chart.setCrosshairPosition(bar.close, bar.time as UTCTimestamp, series)
+      setHovered(hoveredBar(chart, bar, shownChartRef.current?.interval))
     })
 
     chart.subscribeCrosshairMove(onMove)
@@ -597,10 +574,10 @@ export function PriceChart({
       }
     }
     chart.panes().forEach((pane, i) => {
-      pane.setStretchFactor(i === 0 ? PRICE_PANE_STRETCH : 1)
+      pane.setStretchFactor(i === 0 ? PRICE_PANE_STRETCH : indicatorStretch)
       if (i > 0) pane.priceScale('right').applyOptions({ mode: PriceScaleMode.Normal })
     })
-  }, [indicators])
+  }, [indicators, indicatorStretch])
 
   useEffect(() => {
     const timeScale = chartRef.current?.timeScale()
@@ -680,7 +657,7 @@ export function PriceChart({
 
   return (
     <div
-      className={`price-chart-wrap ${onPickTime || onPickPoint ? 'change-pick' : ''} ${dragEnabled ? 'change-drag' : ''}`}
+      className={`price-chart-wrap ${onPickTime ? 'change-pick' : ''} ${dragEnabled ? 'change-drag' : ''}`}
     >
       <div ref={containerRef} className="price-chart" />
       <div ref={bandRef} className="change-band" />

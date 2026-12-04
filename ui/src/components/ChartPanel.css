@@ -81,7 +81,7 @@
 
 .chart-toolbar .timeframes {
   display: grid;
-  grid-template-rows: 15px 15px;
+  grid-template-rows: repeat(3, 15px);
   gap: 2px;
 }
 
@@ -126,8 +126,9 @@
   color: #ef5350;
 }
 
+/* The height comes from the page layout: the panel fills the window (see App.css). */
 .price-chart {
-  height: 760px;
+  height: 100%;
 }
 
 .force-toggle {

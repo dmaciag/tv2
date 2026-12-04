@@ -1,9 +1,39 @@
 main {
-  padding: 24px 16px;
+  padding: 0 16px;
 }
 
-h1 {
-  text-align: center;
+/* The layout bar and the charts fill the window exactly; anything else is below, by scrolling. */
+.workspace {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  box-sizing: border-box;
+  padding: 4px 0;
+}
+
+.workspace > .chart-grid {
+  flex: 1;
+  min-height: 0;
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+.workspace .chart-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.workspace .chart-panel > .price-chart-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.workspace .chart-panel .price-chart {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .chart-grid {
@@ -12,8 +42,79 @@ h1 {
   gap: 16px;
 }
 
+/* However many charts are shown, they share one row. */
+.chart-grid.charts-1 {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.chart-grid.charts-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.chart-grid.charts-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 @media (max-width: 1000px) {
-  .chart-grid {
+  .chart-grid,
+  .chart-grid.charts-3,
+  .chart-grid.charts-4 {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  /* Stacked: each chart gets a window of its own. */
+  .workspace {
+    height: auto;
+  }
+
+  .workspace > .chart-grid {
+    grid-auto-rows: 100vh;
+  }
+}
+
+.layout-bar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.layout-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.layout-bar select {
+  font: inherit;
+  padding: 4px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.saved-views-toggle {
+  font-size: 12px;
+  cursor: pointer;
+}
+
+/* Narrow panels: keep each legend on one line so the charts stay level (the full ticker is in the box above). */
+.charts-3 .chart-legend,
+.charts-4 .chart-legend {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.charts-3 .chart-legend strong,
+.charts-4 .chart-legend strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.charts-3 .chart-legend .chart-source,
+.charts-4 .chart-legend .chart-source {
+  display: none;
 }
