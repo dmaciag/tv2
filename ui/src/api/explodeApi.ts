@@ -1,4 +1,4 @@
-import type { Candle, ExplodeResult, Timeframe, Variation } from '../types/candle'
+import type { Candle, ExplodeResult, ExplodeTarget, Timeframe, Variation } from '../types/candle'
 import type { TimeRange } from './chartStateApi'
 import { request } from './request'
 
@@ -14,6 +14,7 @@ export const explodeApi = {
       })}`,
     ),
   explodeCandles: (body: {
+    into: ExplodeTarget
     symbol: string
     interval: Timeframe
     candles: Candle[]

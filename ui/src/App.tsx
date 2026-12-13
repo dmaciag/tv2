@@ -104,6 +104,7 @@ function App() {
               defaultChart={panel.defaultChart}
               openRequest={openRequests[panel.id] ?? null}
               onSaveView={saveView}
+              savedViews={views}
             />
           ))}
         </div>

@@ -26,6 +26,7 @@ class ExplodeCandlesRequest(BaseModel):
         ..., min_length=1, max_length=200, description="Ticker or formula; picks the trading calendar"
     )
     interval: str
+    into: str | None = Field(None, description="Target timeframe; one step down when omitted")
     candles: list[Candle] = Field(..., min_length=1)
     from_time: int
     to_time: int

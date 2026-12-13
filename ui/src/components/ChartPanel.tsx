@@ -1,13 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { chartStateApi, type ChartRef, type TimeRange } from '../api/chartStateApi'
-import { explodeApi } from '../api/explodeApi'
 import { fractalApi, type FractalMatch } from '../api/fractalApi'
 import { indicatorApi } from '../api/indicatorApi'
 import type { SavedViewInput } from '../api/savedViewApi'
 import { normalizeTicker, symbolApi } from '../api/symbolApi'
 import {
-  EXPLODE_TO,
-  EXPLODE_UNAVAILABLE,
+  EXPLODE_LABELS,
   INTERVAL_LABELS,
   isSynthetic,
   SYNTHETIC_BY_VALUE,
@@ -16,13 +14,16 @@ import {
   type Candle,
   type ChartData,
   type ChartTimeframe,
+  type ExplodeTarget,
   type IndicatorResult,
+  type Timeframe,
   type Variation,
 } from '../types/candle'
+import { explodeDown, explodeTargets, SCENARIOS, type ScenarioId } from '../types/explode'
 import { shiftCandles } from '../types/priceShift'
 import { mergeCandles } from '../types/synthetic'
 import { scaleCandles, zeroBaseFactor } from '../types/zeroBase'
-import { ExplodeModal, type ExplodeState } from './ExplodeModal'
+import { ExplodeControl } from './ExplodeControl'
 import { PriceChart, type ChartTheme, type ChartView } from './PriceChart'
 import './ChartPanel.css'
 
@@ -67,6 +68,17 @@ type FractalState = { candles: Candle[] } & (
   | { status: 'error'; message: string }
 )
 
+/** Exploded bars standing in for the chart's real ones. */
+interface Explosion {
+  scenario: ScenarioId
+  into: ExplodeTarget
+  candles: Candle[]
+  indicators: IndicatorResult[]
+  view: ChartView
+  /** The real chart's window, to explode again from and to return to. */
+  returnRange: TimeRange | null
+}
+
 export interface OpenRequest {
   view: SavedViewInput
   nonce: number
@@ -78,9 +90,11 @@ interface Props {
   defaultChart: ChartRef
   openRequest?: OpenRequest | null
   onSaveView: (view: SavedViewInput) => Promise<unknown>
+  /** What is already in Saved views, so the same ticker and timeframe is not added twice. */
+  savedViews: SavedViewInput[]
 }
 
-export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveView }: Props) {
+export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveView, savedViews }: Props) {
   const [tickerInput, setTickerInput] = useState('')
   const [force, setForce] = useState(false)
   const [query, setQuery] = useState<Query | null>(null)
@@ -117,10 +131,13 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
   const [fractal, setFractal] = useState<FractalState | null>(null)
   const fractalRequestRef = useRef(0)
 
-  const [explode, setExplode] = useState<ExplodeState | null>(null)
+  const [explosion, setExplosion] = useState<Explosion | null>(null)
+  const [explodeBusy, setExplodeBusy] = useState<Query | null>(null) // the query being exploded
+  const [explodeError, setExplodeError] = useState<string | null>(null)
   const explodeRequestRef = useRef(0)
   const [explodeVariation, setExplodeVariation] = useState<Variation>('realistic')
-  const lastExplodeRef = useRef<{ chart: ChartRef; range: TimeRange } | null>(null)
+  const [explodeIntoChoice, setExplodeIntoChoice] = useState<ExplodeTarget | null>(null)
+  const explodedRangeKey = `exploded:${panelId}`
 
   const handleVisibleRangeChange = useCallback(
     (chart: ChartRef, range: TimeRange) => {
@@ -167,6 +184,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
   useEffect(() => {
     if (!query) return
     let stale = false
+    explodeRequestRef.current++ // drop an explosion still on its way
     const { timeframe: shownTimeframe } = query
     const synthetic = isSynthetic(shownTimeframe)
     const base = isSynthetic(shownTimeframe) ? SYNTHETIC_BY_VALUE[shownTimeframe].base : shownTimeframe
@@ -191,6 +209,9 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         setChange(null)
         setZeroFactor(null)
         setEditedIndicators(null)
+        setExplosion(null)
+        setExplodeBusy(null)
+        setExplodeError(null)
         if (!synthetic) chartStateApi.setPanel(panelId, shown).catch(() => {})
       })
       .catch((err: Error) => !stale && setFailed({ query, message: err.message }))
@@ -201,7 +222,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
 
   const loading = !query || (loaded?.query !== query && failed?.query !== query)
   const error = query && failed?.query === query ? failed.message : null
-  const { candles, indicators } = loaded?.data ?? NO_DATA
+  const { candles, indicators } = explosion ?? loaded?.data ?? NO_DATA
   const timeframe = query?.timeframe ?? defaultChart.interval
 
   const changedCandles = useMemo(
@@ -301,11 +322,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
       setZeroFactor(null)
       return
     }
-    const range = loaded && rangesRef.current.get(
-      shownSynthetic
-        ? syntheticKey(loaded.query.ticker, shownSynthetic.value)
-        : chartKey(loaded.view.chart),
-    )
+    const range = rangesRef.current.get(rangeKey())
     const visible = range ? shownCandles.filter((c) => c.time >= range.from && c.time <= range.to) : shownCandles
     setZeroFactor(zeroBaseFactor(visible.length > 0 ? visible : shownCandles))
   }
@@ -316,11 +333,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
       setFractal(null)
       return
     }
-    const range = loaded && rangesRef.current.get(
-      shownSynthetic
-        ? syntheticKey(loaded.query.ticker, shownSynthetic.value)
-        : chartKey(loaded.view.chart),
-    )
+    const range = rangesRef.current.get(rangeKey())
     const bars = shownCandles
     const visible = range ? bars.filter((c) => c.time >= range.from && c.time <= range.to) : bars
     setFractal({ candles: bars, status: 'loading' })
@@ -337,60 +350,101 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
       )
   }
 
-  function runExplode(chart: ChartRef, range: TimeRange, variation: Variation) {
-    const target = EXPLODE_TO[chart.interval]
-    if (!target) return
-    lastExplodeRef.current = { chart, range }
-    const label = `${chart.ticker} ${INTERVAL_LABELS[chart.interval]} → ${INTERVAL_LABELS[target]}`
-    const request = ++explodeRequestRef.current
-    setExplode({ status: 'loading', label })
-    explodeApi
-      .explode(chart.ticker, chart.interval, range, variation)
-      .then((result) => request === explodeRequestRef.current && setExplode({ status: 'done', result }))
-      .catch(
-        (err: Error) =>
-          request === explodeRequestRef.current &&
-          setExplode({ status: 'error', label, message: err.message }),
-      )
+  const shownSynthetic =
+    loaded && isSynthetic(loaded.query.timeframe) ? SYNTHETIC_BY_VALUE[loaded.query.timeframe] : null
+  const baseInterval = loaded?.view.chart.interval
+  const targets = loaded ? explodeTargets(loaded.query.timeframe) : []
+  const explodeInto = targets.find((t) => t === explodeIntoChoice) ?? targets[0]
+
+  /** Where the visible window of the real (not exploded) chart is remembered. */
+  function realRangeKey() {
+    if (!loaded) return ''
+    return shownSynthetic
+      ? syntheticKey(loaded.query.ticker, shownSynthetic.value)
+      : chartKey(loaded.view.chart)
   }
 
-  function handleExplode() {
-    if (!loaded || candles.length === 0) return
-    const { chart } = loaded.view
-    const range = rangesRef.current.get(chartKey(chart)) ?? {
-      from: candles[0].time,
-      to: candles[candles.length - 1].time,
-    }
-    runExplode(chart, range, explodeVariation)
+  function rangeKey() {
+    return explosion ? explodedRangeKey : realRangeKey()
+  }
+
+  /** Anything laid over the previous bars no longer applies. */
+  function dropEdits() {
+    recalcRequestRef.current++
+    setEditedIndicators(null)
+    setChange(null)
+    setZeroFactor(null)
+  }
+
+  function runExplode(scenario: ScenarioId, into: ExplodeTarget, variation: Variation) {
+    if (!loaded || !baseInterval) return
+    const { query: shownQuery, data, view } = loaded
+    const request = ++explodeRequestRef.current
+    const returnRange = explosion ? explosion.returnRange : (rangesRef.current.get(realRangeKey()) ?? null)
+    const bars = data.candles
+    const from = returnRange?.from ?? bars[0].time
+    const to = returnRange?.to ?? Number.MAX_SAFE_INTEGER
+    setExplodeBusy(shownQuery)
+    setExplodeError(null)
+    explodeDown({
+      symbol: data.ticker,
+      interval: baseInterval,
+      candles: bars,
+      from,
+      to: Math.min(to, bars[bars.length - 1].time),
+      into,
+      scenario,
+      variation,
+    })
+      .then((result) => {
+        if (request !== explodeRequestRef.current) return
+        const range = { from: result.candles[0].time, to: result.candles[result.candles.length - 1].time }
+        rangesRef.current.set(explodedRangeKey, range)
+        dropEdits()
+        setExplosion({
+          ...result,
+          scenario,
+          into,
+          returnRange,
+          // Only the axis reads this interval; the cast covers targets with no chart timeframe of their own.
+          view: { chart: { ticker: view.chart.ticker, interval: into as Timeframe }, range },
+        })
+        setExplodeBusy(null)
+      })
+      .catch((err: Error) => {
+        if (request !== explodeRequestRef.current) return
+        setExplodeError(err.message)
+        setExplodeBusy(null)
+      })
+  }
+
+  function backToRealBars() {
+    if (!explosion) return
+    explodeRequestRef.current++
+    dropEdits()
+    setLoaded((l) => l && { ...l, view: { chart: l.view.chart, range: explosion.returnRange } })
+    setExplosion(null)
+    setExplodeBusy(null)
+    setExplodeError(null)
+  }
+
+  function changeExplodeInto(into: ExplodeTarget) {
+    setExplodeIntoChoice(into)
+    if (explosion) runExplode(explosion.scenario, into, explodeVariation)
   }
 
   function changeExplodeVariation(variation: Variation) {
     setExplodeVariation(variation)
-    const last = lastExplodeRef.current
-    if (last) runExplode(last.chart, last.range, variation)
+    if (explosion) runExplode(explosion.scenario, explosion.into, variation)
   }
 
-  const closeExplode = useCallback(() => {
-    explodeRequestRef.current++
-    setExplode(null)
-  }, [])
-
-  const shownInterval = loaded?.view.chart.interval
-  const shownSynthetic =
-    loaded && isSynthetic(loaded.query.timeframe) ? SYNTHETIC_BY_VALUE[loaded.query.timeframe] : null
-  const explodeTarget = !shownSynthetic && shownInterval && EXPLODE_TO[shownInterval]
-  const explodeTitle = !shownInterval
-    ? 'Load a chart first'
+  // Exploded bars are made up, so their window is never saved to the server.
+  const handleRangeChange = explosion
+    ? (_: ChartRef, range: TimeRange) => rangesRef.current.set(explodedRangeKey, range)
     : shownSynthetic
-      ? `Explode isn't available on synthetic timeframes (${shownSynthetic.label} is built from ${INTERVAL_LABELS[shownSynthetic.base]} bars in the browser)`
-      : explodeTarget
-        ? `Show 4 ${INTERVAL_LABELS[explodeTarget]} scenarios that rebuild exactly the visible ${INTERVAL_LABELS[shownInterval]} bars`
-        : EXPLODE_UNAVAILABLE[shownInterval] ?? 'Not available for this timeframe'
-
-  const handleRangeChange = shownSynthetic
-    ? (chart: ChartRef, range: TimeRange) =>
-        rangesRef.current.set(syntheticKey(chart.ticker, shownSynthetic.value), range)
-    : handleVisibleRangeChange
+      ? (chart: ChartRef, range: TimeRange) =>
+          rangesRef.current.set(syntheticKey(chart.ticker, shownSynthetic.value), range)
+      : handleVisibleRangeChange
 
   const [saveStatus, setSaveStatus] = useState<'saving' | 'saved' | 'failed' | null>(null)
   const saveStatusTimerRef = useRef<number | undefined>(undefined)
@@ -399,12 +453,11 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
 
   function handleSaveView() {
     if (!loaded || candles.length === 0) return
-    const key = shownSynthetic
-      ? syntheticKey(loaded.query.ticker, shownSynthetic.value)
-      : chartKey(loaded.view.chart)
-    const range = rangesRef.current.get(key) ?? {
-      from: candles[0].time,
-      to: candles[candles.length - 1].time,
+    // "Add" always saves the real chart, even while exploded bars are showing.
+    const real = loaded.data.candles
+    const range = (explosion ? explosion.returnRange : rangesRef.current.get(realRangeKey())) ?? {
+      from: real[0].time,
+      to: real[real.length - 1].time,
     }
     window.clearTimeout(saveStatusTimerRef.current)
     setSaveStatus('saving')
@@ -420,6 +473,12 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         saveStatusTimerRef.current = window.setTimeout(() => setSaveStatus(null), 1500)
       })
   }
+
+  const alreadyAdded =
+    !!loaded &&
+    savedViews.some(
+      (v) => v.interval === loaded.query.timeframe && normalizeTicker(v.ticker) === normalizeTicker(loaded.data.ticker),
+    )
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -456,7 +515,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
                     disabled={!query}
                     title={
                       'base' in tf
-                        ? `Synthetic: every ${tf.size} ${INTERVAL_LABELS[tf.base]} bars merged in the browser. Not cached or saved; Explode is off.`
+                        ? `Synthetic: every ${tf.size} ${INTERVAL_LABELS[tf.base]} bars merged in the browser. Not cached or saved; `
                         : undefined
                     }
                     onClick={() => query && setQuery({ ...query, timeframe: tf.value, force })}
@@ -477,8 +536,12 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         <button
           type="button"
           onClick={handleSaveView}
-          disabled={candles.length === 0 || saveStatus === 'saving'}
-          title={`Save this chart's ticker, timeframe and visible window to Saved views (updates it if it's already there). Open it again later in ${label}.`}
+          disabled={candles.length === 0 || saveStatus === 'saving' || alreadyAdded}
+          title={
+            alreadyAdded
+              ? 'This ticker and timeframe are already in Saved views. Delete it there to add it again.'
+              : `Save this chart's ticker, timeframe and visible window to Saved views. Open it again later in ${label}.`
+          }
         >
           {saveStatus === 'saved' ? 'Saved ✓' : saveStatus === 'failed' ? 'Save failed' : 'Add'}
         </button>
@@ -508,14 +571,20 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         >
           Fractal
         </button>
-        <button
-          type="button"
-          onClick={handleExplode}
-          disabled={!explodeTarget || candles.length === 0}
-          title={explodeTitle}
-        >
-          Explode
-        </button>
+        <ExplodeControl
+          targets={targets}
+          into={explodeInto}
+          onIntoChange={changeExplodeInto}
+          variation={explodeVariation}
+          onVariationChange={changeExplodeVariation}
+          active={explosion?.scenario ?? null}
+          busy={!!explodeBusy && explodeBusy === loaded?.query}
+          unavailable={
+            !loaded ? 'Load a chart first' : 'Explode is only available on 4H, 1D and 1W'
+          }
+          onPick={(scenario) => explodeInto && runExplode(scenario, explodeInto, explodeVariation)}
+          onBack={backToRealBars}
+        />
 
         <button
           type="button"
@@ -550,9 +619,11 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         <div className="chart-legend">
           <strong>{loaded.data.ticker}</strong>
           <span>
-            {shownSynthetic
-              ? `${shownSynthetic.label} (synthetic)`
-              : TIMEFRAMES.find((tf) => tf.value === loaded.data.interval)?.label}
+            {explosion
+              ? EXPLODE_LABELS[explosion.into]
+              : shownSynthetic
+                ? `${shownSynthetic.label} (synthetic)`
+                : TIMEFRAMES.find((tf) => tf.value === loaded.data.interval)?.label}
           </span>
           <span>{last.close.toFixed(2)}</span>
           {lastChange !== null && (
@@ -561,6 +632,13 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
               {lastChange.toFixed(2)}%
             </span>
           )}
+          {explosion && (
+            <span className="fractal-hint">
+              Exploded from {INTERVAL_LABELS[loaded.data.interval]} ·{' '}
+              {SCENARIOS.find((x) => x.id === explosion.scenario)?.name} (made-up bars)
+            </span>
+          )}
+          {explodeError && <span className="chart-error-inline">Explode: {explodeError}</span>}
           {changeHint && <span className="change-hint">{changeHint}</span>}
           {zeroFactor !== null && (
             <span className="change-hint">Zero base: 1 = {Number((1 / zeroFactor).toPrecision(6))}</span>
@@ -579,7 +657,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         crosshairSyncId={panelId}
         candles={shownCandles}
         indicators={shownIndicators}
-        view={loaded?.view ?? null}
+        view={explosion?.view ?? loaded?.view ?? null}
         changeBand={changeBand}
         boxes={fractalBoxes}
         indicatorStretch={2}
@@ -591,17 +669,6 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         resetKey={resetKey}
         priceFactor={zeroFactor ?? 1}
       />
-
-      {explode && (
-        <ExplodeModal
-          state={explode}
-          variation={explodeVariation}
-          onVariationChange={changeExplodeVariation}
-          theme={theme}
-          logScale={logScale}
-          onClose={closeExplode}
-        />
-      )}
     </section>
   )
 }

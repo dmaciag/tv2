@@ -45,7 +45,7 @@ def explode(
 def explode_candles(
     request: ExplodeCandlesRequest, service: ExplodeService = Depends(get_explode_service)
 ):
-    with _explode_errors(request.interval):
+    with _explode_errors(request.interval, request.into):
         return service.explode_candles(
             request.symbol,
             request.interval,
@@ -55,15 +55,16 @@ def explode_candles(
             request.indicators,
             request.scenarios,
             request.variation,
+            request.into,
         )
 
 
 @contextmanager
-def _explode_errors(interval: str):
+def _explode_errors(interval: str, into: str | None = None):
     try:
         yield
     except ExplodeNotSupportedError:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Explode isn't available for {interval}")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"Explode isn't available for {interval}{f' into {into}' if into else ''}")
     except TooManyBarsError as e:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,

@@ -4,7 +4,7 @@ from app.arithmetic.expression import Ticker, parse
 from app.scenarios import SCENARIOS, MomentumTracker, Scenario
 from app.scenarios.base import DEFAULT_VARIATION, LEAN_PROFILES
 from app.scenarios.path import TEXTURE_SCALE, TICK_HOURS, Texture, explode_bar, layout_for
-from app.scenarios.sessions import SUB_INTERVAL, market_of, sub_bars
+from app.scenarios.sessions import TARGETS, market_of, sub_bars
 from app.schemas.explode import ExplodeResult, ExplodeScenario
 from app.schemas.indicator import IndicatorResult
 from app.schemas.symbol import Candle
@@ -57,8 +57,7 @@ class ExplodeService:
         indicator_ids: list[str],
         variation: str = DEFAULT_VARIATION,
     ) -> ExplodeResult:
-        sub_interval = SUB_INTERVAL.get(interval)
-        if sub_interval is None:
+        if interval not in TARGETS:
             raise ExplodeNotSupportedError(interval)
 
         node = parse(symbol)
@@ -86,9 +85,11 @@ class ExplodeService:
         indicator_ids: list[str],
         scenario_ids: list[str] | None = None,
         variation: str = DEFAULT_VARIATION,
+        into: str | None = None,
     ) -> ExplodeResult:
-        sub_interval = SUB_INTERVAL.get(interval)
-        if sub_interval is None:
+        targets = TARGETS.get(interval, ())
+        sub_interval = into or next(iter(targets), None)
+        if sub_interval not in targets:
             raise ExplodeNotSupportedError(interval)
         profile = LEAN_PROFILES.get(variation)
         if profile is None:
@@ -105,14 +106,14 @@ class ExplodeService:
         first, last = visible[0], visible[-1]
 
         market = market_of(parse(symbol).tickers())
-        per_parent = len(sub_bars(market, interval, candles[first].time))
+        per_parent = len(sub_bars(market, interval, candles[first].time, sub_interval))
         running = sum(1 for s in self.scenarios if scenario_ids is None or s.id in scenario_ids)
         allowed = MAX_GENERATED_BARS // (per_parent * running)
         if len(visible) > allowed:
             raise TooManyBarsError(len(visible), allowed)
         start = max(0, first - math.ceil(WARMUP_SUB_BARS / per_parent))
         texture = Texture([c.close for c in candles])
-        bars_of = {i: sub_bars(market, interval, candles[i].time) for i in range(start, last + 1)}
+        bars_of = {i: sub_bars(market, interval, candles[i].time, sub_interval) for i in range(start, last + 1)}
         tick_hours = TICK_HOURS[interval]
         texture_scale = TEXTURE_SCALE[interval]
 

@@ -17,7 +17,7 @@ export const TIMEFRAMES = [
   { label: '3M', value: '3mo' },
 ] as const
 
-export const INTRADAY_TIMEFRAMES: ReadonlySet<Timeframe> = new Set(['1h', '4h'])
+export const INTRADAY_TIMEFRAMES: ReadonlySet<string> = new Set(['30m', '1h', '2h', '3h', '4h', '6h', '12h'])
 
 export type Timeframe = (typeof TIMEFRAMES)[number]['value']
 
@@ -61,16 +61,26 @@ export const INTERVAL_LABELS = Object.fromEntries(
   TIMEFRAMES.map((tf) => [tf.value, tf.label]),
 ) as Record<Timeframe, string>
 
-export const EXPLODE_TO: Partial<Record<Timeframe, Timeframe>> = {
-  '3mo': '1mo',
-  '1wk': '1d',
-  '1d': '4h',
-  '4h': '1h',
-}
+/** What each timeframe can be exploded into, largest first. Timeframes not listed can't be exploded. */
+export const EXPLODE_TARGETS = {
+  '4h': ['2h', '1h', '30m'],
+  '1d': ['12h', '6h', '4h', '3h', '2h'],
+  '1wk': ['3d', '2d', '1d'],
+} as const
 
-export const EXPLODE_UNAVAILABLE: Partial<Record<Timeframe, string>> = {
-  '1mo': "Weeks straddle month boundaries, so no set of 1W bars rebuilds a month exactly",
-  '1h': 'There is no lower timeframe than 1H',
+export type ExplodeTarget = (typeof EXPLODE_TARGETS)[keyof typeof EXPLODE_TARGETS][number]
+
+export const EXPLODE_LABELS: Record<ExplodeTarget, string> = {
+  '30m': '30m',
+  '1h': '1H',
+  '2h': '2H',
+  '3h': '3H',
+  '4h': '4H',
+  '6h': '6H',
+  '12h': '12H',
+  '1d': '1D',
+  '2d': '2D',
+  '3d': '3D',
 }
 
 export interface IndicatorLine {
@@ -127,7 +137,7 @@ export type Variation = (typeof VARIATIONS)[number]['value']
 export interface ExplodeResult {
   ticker: string
   interval: Timeframe
-  sub_interval: Timeframe
+  sub_interval: ExplodeTarget
   market: 'stock' | 'crypto' | 'fx'
   from_time: number
   to_time: number

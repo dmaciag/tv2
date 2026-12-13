@@ -1,5 +1,4 @@
-.chart-panel,
-.explode-modal {
+.chart-panel {
   --panel-bg: #131722;
   --panel-text: #d1d4dc;
   --panel-border: #2a2e39;
@@ -7,8 +6,7 @@
   --panel-active: #2962ff;
 }
 
-.chart-panel.light,
-.explode-modal.light {
+.chart-panel.light {
   --panel-bg: #ffffff;
   --panel-text: #131722;
   --panel-border: #e0e3eb;
@@ -238,4 +236,62 @@
 .pane-auto.active {
   border-color: var(--panel-active);
   color: var(--panel-active);
+}
+
+/* Explode: a button with a menu of the four types, and the target timeframe beside it. */
+.explode-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.explode-control > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chart-toolbar .explode-control select {
+  padding: 0 4px;
+  cursor: pointer;
+}
+
+.explode-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: 4px;
+  border: 1px solid var(--panel-border);
+  border-radius: 6px;
+  background: var(--panel-bg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.chart-toolbar .explode-menu > button {
+  flex: none;
+  text-align: left;
+  border-color: transparent;
+}
+
+.chart-toolbar .explode-menu > button.active {
+  border-color: var(--panel-active);
+}
+
+.explode-menu-variation {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px 4px;
+  border-top: 1px solid var(--panel-border);
+  margin-top: 4px;
+}
+
+.chart-error-inline {
+  color: #ef5350;
 }
