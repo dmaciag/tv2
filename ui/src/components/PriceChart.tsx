@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   CandlestickSeries,
+  type AutoscaleInfo,
   ColorType,
   CrosshairMode,
   createChart,
   HistogramSeries,
   LineSeries,
   LineStyle,
-  MismatchDirection,
   PriceScaleMode,
   type IChartApi,
   type ISeriesApi,
@@ -16,8 +16,11 @@ import {
   type UTCTimestamp,
 } from 'lightweight-charts'
 import type { ChartRef, TimeRange } from '../api/chartStateApi'
+import type { FibLevel } from '../api/fibApi'
 import { INTRADAY_TIMEFRAMES, type Candle, type IndicatorResult } from '../types/candle'
+import { indexAtTime, timeAtIndex } from '../types/viewport'
 import { BoxesPrimitive, type PriceBox } from './boxesPrimitive'
+import { attachFibEditing, FibPrimitive, type ChartPoint } from './fibPrimitive'
 import { publishCrosshairTime, subscribeCrosshairTime } from './crosshairSync'
 
 const UP = '#26a69a'
@@ -54,6 +57,7 @@ const PRICE_PANE_ID = 'price'
 const AUTO_BY_DEFAULT: ReadonlySet<string> = new Set()
 
 const VERTICAL_DRAG_THRESHOLD_PX = 6
+const CLICK_SLOP_PX = 5
 
 function manuallyScaledPanes(
   chart: IChartApi,
@@ -137,9 +141,65 @@ function barAt(candles: Candle[], time: number): Candle | undefined {
   return candles[lo - 1]
 }
 
+/** Dual chart: a dashed line at the join, and the time axis tinted differently on each side of it. */
+function positionJoin(
+  chart: IChartApi,
+  container: HTMLDivElement | null,
+  parts: (HTMLDivElement | null)[],
+  joinTime: number | null,
+) {
+  const [line, before, after] = parts
+  if (!container || !line || !before || !after) return
+  const timeScale = chart.timeScale()
+  const index = joinTime === null ? null : timeScale.timeToIndex(joinTime as UTCTimestamp, true)
+  const x = index === null ? null : timeScale.logicalToCoordinate(index as unknown as Logical)
+  if (x === null) {
+    for (const el of parts) el!.style.display = 'none'
+    return
+  }
+  const width = timeScale.width()
+  const axisHeight = timeScale.height()
+  const split = Math.min(Math.max(x, 0), width)
+  line.style.display = x >= 0 && x <= width ? 'block' : 'none'
+  line.style.left = `${x}px`
+  line.style.height = `${container.clientHeight - axisHeight}px`
+  for (const [el, left, size] of [
+    [before, 0, split],
+    [after, split, width - split],
+  ] as const) {
+    el.style.display = 'block'
+    el.style.left = `${left}px`
+    el.style.width = `${size}px`
+    el.style.height = `${axisHeight}px`
+  }
+}
+
 export interface ChartView {
   chart: ChartRef
   range: TimeRange | null
+  /** Same chart on another timeframe: stay on the dates and prices now on screen instead of using `range`. */
+  keep?: boolean
+}
+
+/** The window on screen, in dates and prices rather than bar positions. */
+interface KeptWindow {
+  from: number
+  to: number
+  /** Real (unscaled) prices at the pane's margins; `manual` if the user had positioned the axis. */
+  price: { min: number; max: number; manual: boolean } | null
+}
+
+/**
+ * The prices at the top and bottom of the price pane's plotted area. Read from coordinates because
+ * priceScale().getVisibleRange() rounds to 2 decimals on a log axis, which ruins small prices.
+ */
+function shownPrices(chart: IChartApi, series: ISeriesApi<'Candlestick'>) {
+  const scale = chart.priceScale('right', 0)
+  const { scaleMargins, autoScale } = scale.options()
+  const height = chart.panes()[0].getHeight()
+  const max = series.coordinateToPrice(height * (scaleMargins?.top ?? 0))
+  const min = series.coordinateToPrice(height * (1 - (scaleMargins?.bottom ?? 0)))
+  return min === null || max === null || !(max > min) ? null : { min, max, manual: !autoScale }
 }
 
 interface Props {
@@ -160,15 +220,59 @@ interface Props {
   indicatorStretch?: number
   /** What the prices have been multiplied by; the price axis refits when it changes. */
   priceFactor?: number
+  /** Dual chart: the bar where the two series meet. */
+  joinTime?: number | null
+  /** Fib retracement: the top and then the bottom, and the ratios to draw between and beyond them. */
+  fibPoints?: ChartPoint[]
+  fibLevels?: FibLevel[]
+  onPickPoint?: (point: ChartPoint) => void
+  onHoverPoint?: (point: ChartPoint | null) => void
+  /** Which price a picked point takes: the top of the bars there, or the bottom. */
+  pickSnap?: 'high' | 'low'
+  /** A drawn Fib was dragged. Leave out while it must not be edited. */
+  onChangeFib?: (points: ChartPoint[]) => void
+  onRemoveFib?: () => void
+  /** A drawn Fib level was right-clicked. */
+  onConfigureFib?: () => void
 }
 
 const NO_BOXES: PriceBox[] = []
+const NO_POINTS: ChartPoint[] = []
+const NO_LEVELS: FibLevel[] = []
+
+const MAGNET_PX = 6
+
+/**
+ * The bar under the crosshair (found by time, as the crosshair finds it), snapped to the highest high or
+ * lowest low of it and the bars within a few pixels, so a click a bar off a peak still takes the peak.
+ */
+function snappedPoint(chart: IChartApi, candles: Candle[], time: number, snap: 'high' | 'low'): ChartPoint | null {
+  const bar = barAt(candles, time)
+  if (!bar) return null
+  const index = candles.indexOf(bar)
+  const reach = Math.round(MAGNET_PX / Math.max(chart.timeScale().options().barSpacing, 0.01))
+  let best = bar
+  for (let i = Math.max(0, index - reach); i <= Math.min(candles.length - 1, index + reach); i++) {
+    const c = candles[i]
+    if (snap === 'high' ? c.high > best.high : c.low < best.low) best = c
+  }
+  return { time: best.time, price: snap === 'high' ? best.high : best.low }
+}
 
 export function PriceChart({
   crosshairSyncId,
   boxes = NO_BOXES,
   indicatorStretch = 1,
   priceFactor = 1,
+  joinTime = null,
+  fibPoints = NO_POINTS,
+  fibLevels = NO_LEVELS,
+  onPickPoint,
+  onHoverPoint,
+  pickSnap = 'high',
+  onConfigureFib,
+  onChangeFib,
+  onRemoveFib,
   candles,
   indicators: unorderedIndicators,
   view,
@@ -193,7 +297,34 @@ export function PriceChart({
   const onDragPriceRef = useRef(onDragPrice)
   const bandRef = useRef<HTMLDivElement>(null)
   const changeBandRef = useRef(changeBand)
+  const joinTimeRef = useRef(joinTime)
+  const fibPrimitiveRef = useRef<FibPrimitive | null>(null)
+  const onPickPointRef = useRef(onPickPoint)
+  const onHoverPointRef = useRef(onHoverPoint)
+  const pickSnapRef = useRef(pickSnap)
+  pickSnapRef.current = pickSnap
+  const onConfigureFibRef = useRef(onConfigureFib)
+  const removeFibRef = useRef<HTMLButtonElement>(null)
+  // Clicks and drags belong to Change while it is picking or dragging bars.
+  const fibEditor = onPickTime || onDragPrice ? undefined : onChangeFib
+  const onChangeFibRef = useRef(fibEditor)
+  useEffect(() => {
+    onChangeFibRef.current = fibEditor
+    if (!fibEditor) fibPrimitiveRef.current?.setSelected(false)
+  }, [fibEditor])
+  useEffect(() => {
+    onPickPointRef.current = onPickPoint
+    onHoverPointRef.current = onHoverPoint
+    onConfigureFibRef.current = onConfigureFib
+  }, [onPickPoint, onHoverPoint, onConfigureFib])
+  const joinLineRef = useRef<HTMLDivElement>(null)
+  const beforeJoinRef = useRef<HTMLDivElement>(null)
+  const afterJoinRef = useRef<HTMLDivElement>(null)
   const candlesRef = useRef(candles)
+  const previousViewRef = useRef<ChartView | null>(null)
+  const keptRef = useRef<KeptWindow | null>(null)
+  const priceFactorRef = useRef(priceFactor)
+  const priceHeldRef = useRef<{ manual: boolean } | null>(null)
   const boxesPrimitiveRef = useRef<BoxesPrimitive | null>(null)
 
   useEffect(() => {
@@ -221,6 +352,18 @@ export function PriceChart({
   const prevAutoPanesRef = useRef<Record<string, boolean>>({})
   const [hovered, setHovered] = useState<HoveredBar | null>(null)
 
+  /**
+   * Stop holding the prices carried over from another timeframe. With `freeze`, an axis the user had
+   * positioned by hand stays where it is; otherwise it goes back to fitting the bars.
+   */
+  const releasePrices = useCallback((freeze: boolean) => {
+    const held = priceHeldRef.current
+    if (!held) return
+    priceHeldRef.current = null
+    if (freeze && held.manual) chartRef.current?.priceScale('right', 0).setAutoScale(false)
+    candleSeriesRef.current?.applyOptions({ autoscaleInfoProvider: (original: () => AutoscaleInfo | null) => original() })
+  }, [])
+
   useEffect(() => {
     const chart = createChart(containerRef.current!, {
       autoSize: true,
@@ -243,6 +386,8 @@ export function PriceChart({
     })
     boxesPrimitiveRef.current = new BoxesPrimitive()
     candleSeriesRef.current.attachPrimitive(boxesPrimitiveRef.current)
+    fibPrimitiveRef.current = new FibPrimitive()
+    candleSeriesRef.current.attachPrimitive(fibPrimitiveRef.current)
     volumeSeriesRef.current = chart.addSeries(HistogramSeries, {
       priceScaleId: '',
       priceFormat: { type: 'volume' },
@@ -263,6 +408,21 @@ export function PriceChart({
     window.addEventListener('pointerup', releaseManuallyScaled)
 
     const container = containerRef.current!
+    fibPrimitiveRef.current.onRemoveButton = (at) => {
+      const button = removeFibRef.current
+      if (!button) return
+      button.style.display = at ? 'block' : 'none'
+      if (at) button.style.transform = `translate(${at.x}px, ${at.y}px)`
+    }
+    // First, so a press on a Fib drawing does not also drag the chart.
+    const detachFibEditing = attachFibEditing(
+      container,
+      chart,
+      fibPrimitiveRef.current,
+      () => onChangeFibRef.current ?? null,
+      () => removeFibRef.current?.click(),
+    )
+
     let verticalDrag: {
       pointerId: number
       pane: number
@@ -290,26 +450,41 @@ export function PriceChart({
     const moveVerticalDrag = (e: PointerEvent) => {
       if (!verticalDrag || verticalDrag.pointerId !== e.pointerId) return
       const scale = chart.priceScale('right', verticalDrag.pane)
+      const series = verticalDrag.pane === 0 ? candleSeriesRef.current : null
       const dy = e.clientY - verticalDrag.y
       if (!verticalDrag.range) {
         const dx = e.clientX - verticalDrag.x
         if (Math.abs(dy) < VERTICAL_DRAG_THRESHOLD_PX || Math.abs(dy) < Math.abs(dx)) return
-        const range = scale.getVisibleRange()
+        // setVisibleRange() breaks a log axis of small prices, so the price pane is moved through
+        // the candle series' autoscale range instead (see end of drag). Indicator panes are linear.
+        const prices = series && shownPrices(chart, series)
+        const range = series ? prices && { from: prices.min, to: prices.max } : scale.getVisibleRange()
         if (!range) return
-        scale.setAutoScale(false)
+        if (!series) scale.setAutoScale(false)
         verticalDrag.range = range
       }
       const { from, to } = verticalDrag.range
       const share = dy / verticalDrag.height
+      let moved: { from: number; to: number }
       if (scale.options().mode === PriceScaleMode.Logarithmic && from > 0 && to > 0) {
         const factor = (to / from) ** share
-        scale.setVisibleRange({ from: from * factor, to: to * factor })
+        moved = { from: from * factor, to: to * factor }
       } else {
         const shift = (to - from) * share
-        scale.setVisibleRange({ from: from + shift, to: to + shift })
+        moved = { from: from + shift, to: to + shift }
       }
+      if (!series) {
+        scale.setVisibleRange(moved)
+        return
+      }
+      const priceRange = { minValue: moved.from, maxValue: moved.to }
+      series.applyOptions({ autoscaleInfoProvider: () => ({ priceRange }) })
+      scale.setAutoScale(true)
+      priceHeldRef.current = { manual: true }
     }
     const endVerticalDrag = () => {
+      // Leave a dragged price axis where it was put, as a hand-positioned one.
+      if (verticalDrag?.pane === 0 && verticalDrag.range) releasePrices(true)
       verticalDrag = null
     }
     container.addEventListener('pointerdown', startVerticalDrag, true)
@@ -317,20 +492,53 @@ export function PriceChart({
     window.addEventListener('pointerup', endVerticalDrag)
     window.addEventListener('pointercancel', endVerticalDrag)
 
-    const placeBand = () => positionBand(chart, bandRef.current, changeBandRef.current)
+    const placeBand = () => {
+      positionBand(chart, bandRef.current, changeBandRef.current)
+      positionJoin(
+        chart,
+        containerRef.current,
+        [joinLineRef.current, beforeJoinRef.current, afterJoinRef.current],
+        joinTimeRef.current,
+      )
+    }
     chart.timeScale().subscribeVisibleLogicalRangeChange(placeBand)
     chart.timeScale().subscribeSizeChange(placeBand)
 
-    chart.subscribeClick((param) => {
-      const pick = onPickTimeRef.current
+    const configureFib = (e: MouseEvent) => {
+      const rect = container.getBoundingClientRect()
+      if (!fibPrimitiveRef.current?.isOnLevel(e.clientX - rect.left, e.clientY - rect.top)) return
+      e.preventDefault()
+      onConfigureFibRef.current?.()
+    }
+    container.addEventListener('contextmenu', configureFib)
+
+    // Clicks that pick a bar, read from the pointer: the chart's own click event is not sent for a
+    // second click that follows quickly, which is normal when picking a top and then a bottom.
+    // Where the crosshair is: the bar a click picks is the one it shows.
+    let crosshairTime: number | null = null
+    let pressed: { x: number; y: number } | null = null
+    const press = (e: PointerEvent) => {
+      pressed = e.button === 0 ? { x: e.clientX, y: e.clientY } : null
+    }
+    const pickClick = (e: PointerEvent) => {
+      const from = pressed
+      pressed = null
       const series = candleSeriesRef.current
-      if (!pick || !series || param.logical === undefined) return
-      const index = Math.round(param.logical)
-      const bar =
-        series.dataByIndex(index, MismatchDirection.NearestLeft) ??
-        series.dataByIndex(index, MismatchDirection.NearestRight)
-      if (bar) pick(bar.time as number)
-    })
+      // A drag pans the chart; only a press and release in one spot is a pick.
+      if (!from || !series || Math.hypot(e.clientX - from.x, e.clientY - from.y) > CLICK_SLOP_PX) return
+      const rect = container.getBoundingClientRect()
+      const x = e.clientX - rect.left
+      const y = e.clientY - rect.top
+      if (x > chart.timeScale().width() || y > chart.panes()[0].getHeight() || crosshairTime === null) return
+      const bar = barAt(candlesRef.current, crosshairTime)
+      if (!bar) return
+      onPickTimeRef.current?.(bar.time)
+      const pick = onPickPointRef.current
+      const point = pick && snappedPoint(chart, candlesRef.current, bar.time, pickSnapRef.current)
+      if (point) pick(point)
+    }
+    container.addEventListener('pointerdown', press)
+    container.addEventListener('pointerup', pickClick)
 
     chart.timeScale().subscribeVisibleTimeRangeChange((range) => {
       if (range && shownChartRef.current) {
@@ -342,6 +550,16 @@ export function PriceChart({
     })
 
     chart.subscribeCrosshairMove((param) => {
+      crosshairTime = param.time === undefined ? null : (param.time as number)
+      const hoverPoint = onHoverPointRef.current
+      if (hoverPoint) {
+        hoverPoint(
+          crosshairTime === null
+            ? null
+            : snappedPoint(chart, candlesRef.current, crosshairTime, pickSnapRef.current),
+        )
+      }
+
       const bar = candleSeriesRef.current && param.seriesData.get(candleSeriesRef.current)
       if (!bar || !('open' in bar)) {
         setHovered(null)
@@ -353,15 +571,19 @@ export function PriceChart({
     const lineSeries = lineSeriesRef.current
     return () => {
       window.removeEventListener('pointerup', releaseManuallyScaled)
+      detachFibEditing()
       container.removeEventListener('pointerdown', startVerticalDrag, true)
       window.removeEventListener('pointermove', moveVerticalDrag)
       window.removeEventListener('pointerup', endVerticalDrag)
       window.removeEventListener('pointercancel', endVerticalDrag)
+      container.removeEventListener('contextmenu', configureFib)
+      container.removeEventListener('pointerdown', press)
+      container.removeEventListener('pointerup', pickClick)
       chart.remove()
       chartRef.current = null
       lineSeries.clear()
     }
-  }, [])
+  }, [releasePrices])
 
   useEffect(() => {
     const t = themes[theme]
@@ -388,6 +610,27 @@ export function PriceChart({
   }, [logScale])
 
   useEffect(() => {
+    // Note where the chart is before the new bars replace the old ones.
+    if (view !== previousViewRef.current) {
+      const chart = chartRef.current
+      const old = candlesRef.current
+      const shown = chart?.timeScale().getVisibleLogicalRange()
+      const sameChart = view?.keep && shownChartRef.current?.ticker === view.chart.ticker
+      keptRef.current = null
+      if (chart && shown && sameChart && old.length && candles.length) {
+        // A price pane left on Auto goes on fitting itself; otherwise its prices are held too.
+        const series = candleSeriesRef.current
+        const prices =
+          autoStateRef.current.autoPanes[PRICE_PANE_ID] || !series ? null : shownPrices(chart, series)
+        const factor = priceFactorRef.current
+        keptRef.current = {
+          from: timeAtIndex(old, shown.from),
+          to: timeAtIndex(old, shown.to),
+          price: prices && { ...prices, min: prices.min / factor, max: prices.max / factor },
+        }
+      }
+      previousViewRef.current = view
+    }
     shownChartRef.current = view?.chart ?? null
     candlesRef.current = candles
     candleSeriesRef.current?.setData(
@@ -409,9 +652,24 @@ export function PriceChart({
   }, [candles, view])
 
   // A manually positioned price axis would leave rescaled bars off screen.
+  // The hold ends as soon as the user touches the chart.
   useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+    const release = () => releasePrices(true)
+    container.addEventListener('pointerdown', release, true)
+    container.addEventListener('wheel', release, { capture: true, passive: true })
+    return () => {
+      container.removeEventListener('pointerdown', release, true)
+      container.removeEventListener('wheel', release, true)
+    }
+  }, [releasePrices])
+
+  useEffect(() => {
+    priceFactorRef.current = priceFactor
+    releasePrices(false)
     chartRef.current?.priceScale('right', 0).applyOptions({ autoScale: true })
-  }, [priceFactor])
+  }, [priceFactor, releasePrices])
 
   useEffect(() => {
     boxesPrimitiveRef.current?.setBoxes(boxes)
@@ -421,6 +679,27 @@ export function PriceChart({
     changeBandRef.current = changeBand
     if (chartRef.current) positionBand(chartRef.current, bandRef.current, changeBand)
   }, [changeBand, candles])
+
+  useEffect(() => {
+    joinTimeRef.current = joinTime
+    const chart = chartRef.current
+    if (!chart) return
+    const place = () =>
+      positionJoin(
+        chart,
+        containerRef.current,
+        [joinLineRef.current, beforeJoinRef.current, afterJoinRef.current],
+        joinTime,
+      )
+    place()
+    // Again once the chart has applied its new window.
+    const frame = requestAnimationFrame(() => requestAnimationFrame(place))
+    return () => cancelAnimationFrame(frame)
+  }, [joinTime, candles, view])
+
+  useEffect(() => {
+    fibPrimitiveRef.current?.set(fibPoints, fibLevels, candles)
+  }, [fibPoints, fibLevels, candles])
 
   const dragEnabled = !!onDragPrice
   useEffect(() => {
@@ -585,7 +864,27 @@ export function PriceChart({
       timeVisible: !!view && INTRADAY_TIMEFRAMES.has(view.chart.interval),
     })
     const showView = () => {
-      if (view?.range) {
+      const chart = chartRef.current
+      const kept = keptRef.current
+      const bars = candlesRef.current
+      // Prices held for the previous bars mean nothing for these.
+      if (priceHeldRef.current) {
+        releasePrices(false)
+        chart?.priceScale('right', 0).setAutoScale(true)
+      }
+      if (kept && chart && bars.length) {
+        timeScale?.setVisibleLogicalRange({
+          from: indexAtTime(bars, kept.from),
+          to: indexAtTime(bars, kept.to),
+        })
+        if (kept.price) {
+          const factor = priceFactorRef.current
+          const priceRange = { minValue: kept.price.min * factor, maxValue: kept.price.max * factor }
+          candleSeriesRef.current?.applyOptions({ autoscaleInfoProvider: () => ({ priceRange }) })
+          chart.priceScale('right', 0).setAutoScale(true)
+          priceHeldRef.current = { manual: kept.price.manual }
+        }
+      } else if (view?.range) {
         timeScale?.setVisibleRange({
           from: view.range.from as UTCTimestamp,
           to: view.range.to as UTCTimestamp,
@@ -610,6 +909,7 @@ export function PriceChart({
       panes.map((p) => [p.id, autoPanes[p.id] ?? AUTO_BY_DEFAULT.has(p.id)]),
     )
     autoStateRef.current = { paneIds: panes.map((p) => p.id), autoPanes: resolved }
+    if (resolved[PRICE_PANE_ID]) releasePrices(false)
     const chart = chartRef.current
     if (!chart) return
     panes.forEach((pane, i) => {
@@ -619,7 +919,7 @@ export function PriceChart({
       }
     })
     prevAutoPanesRef.current = resolved
-  }, [panes, autoPanes])
+  }, [panes, autoPanes, releasePrices])
 
   useEffect(() => {
     const chart = chartRef.current
@@ -651,16 +951,30 @@ export function PriceChart({
 
   useEffect(() => {
     if (resetKey === 0) return
+    releasePrices(false)
     chartRef.current?.priceScale('right').applyOptions({ autoScale: true })
     chartRef.current?.timeScale().fitContent()
-  }, [resetKey])
+  }, [resetKey, releasePrices])
 
   return (
     <div
-      className={`price-chart-wrap ${onPickTime ? 'change-pick' : ''} ${dragEnabled ? 'change-drag' : ''}`}
+      className={`price-chart-wrap ${onPickTime || onPickPoint ? 'change-pick' : ''} ${dragEnabled ? 'change-drag' : ''}`}
     >
       <div ref={containerRef} className="price-chart" />
+      <button
+        ref={removeFibRef}
+        type="button"
+        className="fib-remove"
+        onClick={onRemoveFib}
+        title="Remove the Fib drawing"
+        aria-label="Remove the Fib drawing"
+      >
+        ✕
+      </button>
       <div ref={bandRef} className="change-band" />
+      <div ref={joinLineRef} className="join-line" />
+      <div ref={beforeJoinRef} className="axis-tint before-join" />
+      <div ref={afterJoinRef} className="axis-tint after-join" />
       {hovered && (
         <div
           className={`ohlc-tooltip ${hovered.close >= hovered.open ? 'up' : 'down'}`}

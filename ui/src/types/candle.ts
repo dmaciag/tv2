@@ -17,7 +17,7 @@ export const TIMEFRAMES = [
   { label: '3M', value: '3mo' },
 ] as const
 
-export const INTRADAY_TIMEFRAMES: ReadonlySet<string> = new Set(['30m', '1h', '2h', '3h', '4h', '6h', '12h'])
+export const INTRADAY_TIMEFRAMES: ReadonlySet<string> = new Set(['15m', '30m', '1h', '2h', '3h', '4h', '6h', '12h'])
 
 export type Timeframe = (typeof TIMEFRAMES)[number]['value']
 
@@ -64,13 +64,14 @@ export const INTERVAL_LABELS = Object.fromEntries(
 /** What each timeframe can be exploded into, largest first. Timeframes not listed can't be exploded. */
 export const EXPLODE_TARGETS = {
   '4h': ['2h', '1h', '30m'],
-  '1d': ['12h', '6h', '4h', '3h', '2h'],
+  '1d': ['12h', '6h', '4h', '3h', '2h', '1h', '30m', '15m'],
   '1wk': ['3d', '2d', '1d'],
 } as const
 
 export type ExplodeTarget = (typeof EXPLODE_TARGETS)[keyof typeof EXPLODE_TARGETS][number]
 
 export const EXPLODE_LABELS: Record<ExplodeTarget, string> = {
+  '15m': '15m',
   '30m': '30m',
   '1h': '1H',
   '2h': '2H',

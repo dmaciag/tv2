@@ -94,7 +94,8 @@ main {
   cursor: pointer;
 }
 
-.saved-views-toggle {
+.saved-views-toggle,
+.fib-config-toggle {
   font-size: 12px;
   cursor: pointer;
 }

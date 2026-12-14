@@ -24,6 +24,12 @@
   font-size: 14px;
 }
 
+/* The chart that Ctrl+Z and Ctrl+X act on. The shadow thickens the border without moving anything. */
+.chart-panel.selected {
+  border-color: #6a6d78;
+  box-shadow: 0 0 0 1px #6a6d78;
+}
+
 .chart-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -145,6 +151,42 @@
 
 .price-chart-wrap {
   position: relative;
+}
+
+/* Placed by the chart at the top right corner of the selected Fib drawing. */
+.fib-remove {
+  display: none;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  background: var(--panel-bg);
+  color: inherit;
+  font-size: 11px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.fib-remove:hover {
+  border-color: #ef5350;
+  color: #ef5350;
+}
+
+.price-chart[data-fib-cursor='ew-resize'] canvas {
+  cursor: ew-resize !important;
+}
+
+.price-chart[data-fib-cursor='nwse-resize'] canvas {
+  cursor: nwse-resize !important;
+}
+
+.price-chart[data-fib-cursor='move'] canvas {
+  cursor: move !important;
 }
 
 .change-band {
@@ -294,4 +336,53 @@
 
 .chart-error-inline {
   color: #ef5350;
+}
+
+.join-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chart-panel.dark .join-date input {
+  color-scheme: dark;
+}
+
+.join-line {
+  display: none;
+  position: absolute;
+  top: 0;
+  z-index: 3;
+  border-left: 1px dashed var(--panel-text);
+  pointer-events: none;
+}
+
+/* Colours the time axis labels, which the chart can only draw in one colour, by blending over them. */
+.axis-tint {
+  display: none;
+  position: absolute;
+  bottom: 0;
+  z-index: 3;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+.chart-panel.dark .axis-tint {
+  mix-blend-mode: multiply;
+}
+
+.axis-tint.before-join {
+  background: #2962ff;
+}
+
+.axis-tint.after-join {
+  background: #089981;
+}
+
+.chart-panel.dark .axis-tint.before-join {
+  background: #5a9bff;
+}
+
+.chart-panel.dark .axis-tint.after-join {
+  background: #30f0a0;
 }

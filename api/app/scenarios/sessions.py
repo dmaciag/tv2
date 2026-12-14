@@ -10,12 +10,12 @@ DAY = 86_400
 TARGETS = {
     "3mo": ("1mo",),
     "1wk": ("1d", "3d", "2d"),
-    "1d": ("4h", "12h", "6h", "3h", "2h"),
+    "1d": ("4h", "12h", "6h", "3h", "2h", "1h", "30m", "15m"),
     "4h": ("1h", "2h", "30m"),
 }
 
 # Size of each target: hours for intraday targets, trading days for the targets of a week.
-_TARGET_HOURS = {"30m": 0.5, "1h": 1, "2h": 2, "3h": 3, "4h": 4, "6h": 6, "12h": 12}
+_TARGET_HOURS = {"15m": 0.25, "30m": 0.5,"1h": 1, "2h": 2, "3h": 3, "4h": 4, "6h": 6, "12h": 12}
 _TARGET_DAYS = {"1d": 1, "2d": 2, "3d": 3}
 
 
@@ -109,8 +109,10 @@ def sub_bars(market: Market, interval: str, parent_time: int, into: str) -> tupl
 
     if interval == "1d":
         if market.session_open is None:
+            minutes = int(step * 60)
             return tuple(
-                SubBar(int(_at(day, time(h), tz).timestamp()), step) for h in range(0, 24, step)
+                SubBar(int(_at(day, time(*divmod(m, 60)), tz).timestamp()), step)
+                for m in range(0, 24 * 60, minutes)
             )
         # A bar longer than what is left of the session stops at the close.
         start = _at(day, market.session_open, tz)

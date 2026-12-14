@@ -3,7 +3,14 @@ import math
 from app.arithmetic.expression import Ticker, parse
 from app.scenarios import SCENARIOS, MomentumTracker, Scenario
 from app.scenarios.base import DEFAULT_VARIATION, LEAN_PROFILES
-from app.scenarios.path import TEXTURE_SCALE, TICK_HOURS, Texture, explode_bar, layout_for
+from app.scenarios.path import (
+    TARGET_TICK_HOURS,
+    TEXTURE_SCALE,
+    TICK_HOURS,
+    Texture,
+    explode_bar,
+    layout_for,
+)
 from app.scenarios.sessions import TARGETS, market_of, sub_bars
 from app.schemas.explode import ExplodeResult, ExplodeScenario
 from app.schemas.indicator import IndicatorResult
@@ -114,7 +121,7 @@ class ExplodeService:
         start = max(0, first - math.ceil(WARMUP_SUB_BARS / per_parent))
         texture = Texture([c.close for c in candles])
         bars_of = {i: sub_bars(market, interval, candles[i].time, sub_interval) for i in range(start, last + 1)}
-        tick_hours = TICK_HOURS[interval]
+        tick_hours = min(TICK_HOURS[interval], TARGET_TICK_HOURS.get(sub_interval, math.inf))
         texture_scale = TEXTURE_SCALE[interval]
 
         scenarios = []

@@ -21,6 +21,9 @@ import './SavedViewsGrid.css'
 
 ModuleRegistry.registerModules([AllCommunityModule])
 
+// Only the first two charts can be given a default view.
+const DEFAULTABLE = 2
+
 const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
 
 function timeframeLabel(tf: ChartTimeframe) {
@@ -45,14 +48,26 @@ interface Props {
   views: SavedView[]
   panels: { id: string; label: string }[]
   onOpen: (view: SavedView, panelId: string) => void
+  /** Saved view id each panel opens with on page load. */
+  defaults: Record<string, number>
+  onSetDefault: (panelId: string, viewId: number | null) => void
   onDelete: (view: SavedView) => void
   onReorder: (ids: number[]) => void
 }
 
-export function SavedViewsGrid({ views, panels, onOpen, onDelete, onReorder }: Props) {
+export function SavedViewsGrid({ views, panels, onOpen, onDelete, onReorder, defaults, onSetDefault }: Props) {
   const columnDefs = useMemo<ColDef<SavedView>[]>(
     () => [
-      { field: 'ticker', headerName: 'Ticker', flex: 1.4, minWidth: 120, rowDrag: true },
+      {
+        field: 'ticker',
+        headerName: 'Ticker',
+        flex: 1.4,
+        minWidth: 120,
+        rowDrag: true,
+        // A dual chart shows both inputs, and can be filtered by either.
+        valueGetter: (p) => (p.data?.ticker2 ? `${p.data.ticker} → ${p.data.ticker2}` : p.data?.ticker),
+      },
+      { field: 'join_date', headerName: 'Join date', flex: 0.9, minWidth: 110 },
       {
         field: 'interval',
         headerName: 'Timeframe',
@@ -85,19 +100,57 @@ export function SavedViewsGrid({ views, panels, onOpen, onDelete, onReorder }: P
             : '',
       },
       {
-        headerName: '',
+        headerName: 'Default on load',
+        colId: 'default',
+        sortable: false,
+        filter: false,
+        minWidth: 130,
+        flex: 0.9,
+        cellRenderer: (p: ICellRendererParams<SavedView>) =>
+          p.data && (
+            <div className="saved-view-actions">
+              {panels.slice(0, DEFAULTABLE).map((panel, i) => {
+                const on = defaults[panel.id] === p.data!.id
+                return (
+                  <button
+                    key={panel.id}
+                    type="button"
+                    className={`open-in ${on ? 'on' : ''}`}
+                    aria-pressed={on}
+                    title={
+                      on
+                        ? `Chart ${i + 1} opens with this. Click to stop.`
+                        : `Open this in chart ${i + 1} when the page loads`
+                    }
+                    onClick={() => onSetDefault(panel.id, on ? null : p.data!.id)}
+                  >
+                    {i + 1}
+                  </button>
+                )
+              })}
+            </div>
+          ),
+      },
+      {
+        headerName: 'Open in',
         colId: 'actions',
         sortable: false,
         filter: false,
         resizable: false,
-        minWidth: 90 + 70 * panels.length, // an Open button per shown chart, plus Delete
+        minWidth: 110 + 36 * panels.length, // a numbered button per chart, plus Delete
         flex: 1.6,
         cellRenderer: (p: ICellRendererParams<SavedView>) =>
           p.data && (
             <div className="saved-view-actions">
-              {panels.map((panel) => (
-                <button key={panel.id} type="button" onClick={() => onOpen(p.data!, panel.id)}>
-                  {panel.label}
+              {panels.map((panel, i) => (
+                <button
+                  key={panel.id}
+                  type="button"
+                  className="open-in"
+                  title={`Open in chart ${i + 1}`}
+                  onClick={() => onOpen(p.data!, panel.id)}
+                >
+                  {i + 1}
                 </button>
               ))}
               <button type="button" className="danger" onClick={() => onDelete(p.data!)}>
@@ -107,7 +160,7 @@ export function SavedViewsGrid({ views, panels, onOpen, onDelete, onReorder }: P
           ),
       },
     ],
-    [panels, onOpen, onDelete],
+    [panels, onOpen, onDelete, defaults, onSetDefault],
   )
 
   const theme = useMemo(

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import type { FibLevel } from '../api/fibApi'
 import { chartStateApi, type ChartRef, type TimeRange } from '../api/chartStateApi'
 import { fractalApi, type FractalMatch } from '../api/fractalApi'
 import { indicatorApi } from '../api/indicatorApi'
-import type { SavedViewInput } from '../api/savedViewApi'
+import { savedViewApi, type SavedViewInput } from '../api/savedViewApi'
 import { normalizeTicker, symbolApi } from '../api/symbolApi'
 import {
   EXPLODE_LABELS,
@@ -20,10 +21,12 @@ import {
   type Variation,
 } from '../types/candle'
 import { explodeDown, explodeTargets, SCENARIOS, type ScenarioId } from '../types/explode'
+import { joinSeries } from '../types/dual'
 import { shiftCandles } from '../types/priceShift'
 import { mergeCandles } from '../types/synthetic'
 import { scaleCandles, zeroBaseFactor } from '../types/zeroBase'
 import { ExplodeControl } from './ExplodeControl'
+import type { ChartPoint } from './fibPrimitive'
 import { PriceChart, type ChartTheme, type ChartView } from './PriceChart'
 import './ChartPanel.css'
 
@@ -43,6 +46,12 @@ interface Query {
   ticker: string
   timeframe: ChartTimeframe
   force: boolean
+  /** Set when only the timeframe was changed, so the chart stays where it is. */
+  keepView?: boolean
+  /** Dual chart: `ticker` up to `date`, then this one, rescaled to meet it. */
+  dual?: { ticker: string; date: string }
+  /** Set when undo or redo asked for this, so it is not recorded as a new step. */
+  fromHistory?: boolean
 }
 
 const chartKey = (chart: ChartRef) => `${chart.ticker}:${chart.interval}`
@@ -54,6 +63,22 @@ const TIMEFRAME_COLUMNS = TIMEFRAMES.map((tf) => ({
   real: tf,
   synthetic: SYNTHETIC_TIMEFRAMES.filter((s) => s.column === tf.value),
 }))
+
+/** What the chart is showing, as far as undo is concerned: not its zoom, scale or overlays. */
+const stateKey = ({ ticker, timeframe, dual }: Query) =>
+  JSON.stringify([ticker, timeframe, dual?.ticker ?? '', dual?.date ?? ''])
+
+/** Typing in a box keeps the browser's own Ctrl+Z and Ctrl+X. */
+function isTextEntry(target: EventTarget | null) {
+  return (
+    target instanceof HTMLTextAreaElement ||
+    (target instanceof HTMLInputElement && ['text', 'search', ''].includes(target.getAttribute('type') ?? '')) ||
+    (target instanceof HTMLElement && target.isContentEditable)
+  )
+}
+
+const dualKey = (query: Query) =>
+  `dual:${query.ticker}|${query.dual?.ticker}|${query.dual?.date}:${query.timeframe}`
 
 type ChangeState =
   | { phase: 'left' }
@@ -92,15 +117,31 @@ interface Props {
   onSaveView: (view: SavedViewInput) => Promise<unknown>
   /** What is already in Saved views, so the same ticker and timeframe is not added twice. */
   savedViews: SavedViewInput[]
+  /** The chart the keyboard acts on. */
+  selected: boolean
+  onSelect: (panelId: string) => void
+  fibLevels: FibLevel[]
+  onConfigureFib: () => void
 }
 
-export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveView, savedViews }: Props) {
+export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveView, savedViews, selected, onSelect, fibLevels, onConfigureFib }: Props) {
+  // The top, then the bottom; `hover` follows the mouse while the bottom is still to be picked.
+  const [fib, setFib] = useState<{ points: ChartPoint[]; hover: ChartPoint | null } | null>(null)
+  // Everything this chart has shown since the page loaded, and where undo has got to in it.
+  const historyRef = useRef<{ steps: Query[]; index: number }>({ steps: [], index: -1 })
   const [tickerInput, setTickerInput] = useState('')
   const [force, setForce] = useState(false)
   const [query, setQuery] = useState<Query | null>(null)
-  const [loaded, setLoaded] = useState<{ query: Query; data: ChartData; view: ChartView } | null>(
-    null,
-  )
+  const [loaded, setLoaded] = useState<{
+    query: Query
+    data: ChartData
+    view: ChartView
+    /** Dual chart: the bar where the two series meet. */
+    joinTime: number | null
+  } | null>(null)
+  const [dualOn, setDualOn] = useState(false)
+  const [secondInput, setSecondInput] = useState('')
+  const [joinDate, setJoinDate] = useState('')
   const [failed, setFailed] = useState<{ query: Query; message: string } | null>(null)
 
   const [theme, setTheme] = useState<ChartTheme>(darkQuery.matches ? 'dark' : 'light')
@@ -159,27 +200,53 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
     }
   }, [flushViewSave])
 
+  const openedViewRef = useRef(false)
+
+  /** Show a saved view: its inputs, timeframe and window. */
+  const showView = useCallback((view: SavedViewInput) => {
+    const { ticker, interval, from, to, ticker2, join_date } = view
+    const dual = ticker2 && join_date ? { ticker: ticker2, date: join_date } : undefined
+    const opened: Query = { ticker, timeframe: interval, force: false, dual }
+    const key = dual
+      ? dualKey(opened)
+      : isSynthetic(interval)
+        ? syntheticKey(ticker, interval)
+        : chartKey({ ticker, interval })
+    rangesRef.current.set(key, { from, to })
+    setDualOn(!!dual)
+    if (dual) {
+      setSecondInput(dual.ticker)
+      setJoinDate(dual.date)
+    }
+    setTickerInput(ticker)
+    setQuery(opened)
+  }, [])
+
+  // On load: the panel's default saved view if it has one, else the chart it showed last.
   useEffect(() => {
-    chartStateApi
-      .getPanel(panelId)
+    let cancelled = false
+    Promise.all([savedViewApi.defaults(), savedViewApi.list()])
+      .then(([defaults, views]) => views.find((v) => v.id === defaults[panelId]) ?? null)
       .catch(() => null)
-      .then((saved) => {
+      .then(async (preferred) => {
+        if (cancelled || openedViewRef.current) return
+        if (preferred) return showView(preferred)
+        const saved = await chartStateApi.getPanel(panelId).catch(() => null)
+        if (cancelled || openedViewRef.current) return
         const chart = saved ?? defaultChart
         setTickerInput(chart.ticker)
         setQuery({ ticker: chart.ticker, timeframe: chart.interval, force: false })
       })
-  }, [panelId, defaultChart])
+    return () => {
+      cancelled = true
+    }
+  }, [panelId, defaultChart, showView])
 
   useEffect(() => {
     if (!openRequest) return
-    const { ticker, interval, from, to } = openRequest.view
-    const key = isSynthetic(interval)
-      ? syntheticKey(ticker, interval)
-      : chartKey({ ticker, interval })
-    rangesRef.current.set(key, { from, to })
-    setTickerInput(ticker)
-    setQuery({ ticker, timeframe: interval, force: false })
-  }, [openRequest])
+    openedViewRef.current = true
+    showView(openRequest.view)
+  }, [openRequest, showView])
 
   useEffect(() => {
     if (!query) return
@@ -189,30 +256,52 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
     const synthetic = isSynthetic(shownTimeframe)
     const base = isSynthetic(shownTimeframe) ? SYNTHETIC_BY_VALUE[shownTimeframe].base : shownTimeframe
     const chart: ChartRef = { ticker: query.ticker, interval: base }
-    const knownRange =
-      rangesRef.current.get(syntheticKey(query.ticker, query.timeframe)) ??
-      rangesRef.current.get(chartKey(chart))
-    const loadData = symbolApi.chart(query.ticker, base, query.force).then(async (data) => {
-      if (!synthetic) return data
-      const candles = mergeCandles(data.candles, base, SYNTHETIC_BY_VALUE[shownTimeframe].size)
+    const { dual } = query
+    // A dual chart is not one ticker, so its window is never read from or saved to the server.
+    const knownRange = dual
+      ? (rangesRef.current.get(dualKey(query)) ?? null)
+      : (rangesRef.current.get(syntheticKey(query.ticker, query.timeframe)) ??
+        rangesRef.current.get(chartKey(chart)))
+    const loadData = Promise.all([
+      symbolApi.chart(query.ticker, base, query.force),
+      dual ? symbolApi.chart(dual.ticker, base, query.force) : null,
+    ]).then(async ([data, second]) => {
+      const joined =
+        dual && second
+          ? joinSeries(data.candles, second.candles, dual.date, { left: data.ticker, right: second.ticker })
+          : null
+      if (!synthetic && !joined) return { data, joinTime: null }
+      let candles = joined?.candles ?? data.candles
+      if (synthetic) candles = mergeCandles(candles, base, SYNTHETIC_BY_VALUE[shownTimeframe].size)
+      // After merging, the join falls inside the last bar that starts at or before it.
+      const joinTime = joined ? (candles.findLast((c) => c.time <= joined.joinTime)?.time ?? null) : null
       const ids = data.indicators.map((i) => i.id)
-      return { ...data, candles, indicators: await indicatorApi.calculate(candles, ids) }
+      return { data: { ...data, candles, indicators: await indicatorApi.calculate(candles, ids) }, joinTime }
     })
     Promise.all([
       loadData,
-      knownRange ?? chartStateApi.getView(chart.ticker, chart.interval).catch(() => null),
+      knownRange !== undefined
+        ? knownRange
+        : chartStateApi.getView(chart.ticker, chart.interval).catch(() => null),
     ])
-      .then(([data, range]) => {
+      .then(([{ data, joinTime }, range]) => {
         if (stale) return
         const shown: ChartRef = { ticker: data.ticker, interval: data.interval }
-        setLoaded({ query, data, view: { chart: shown, range } })
+        setLoaded({ query, data, joinTime, view: { chart: shown, range, keep: query.keepView } })
+        // Only what actually loaded is a step, and a new one replaces anything that had been undone.
+        const history = historyRef.current
+        const current = history.steps[history.index]
+        if (!query.fromHistory && (!current || stateKey(current) !== stateKey(query))) {
+          history.steps = [...history.steps.slice(0, history.index + 1), query]
+          history.index++
+        }
         setChange(null)
         setZeroFactor(null)
         setEditedIndicators(null)
         setExplosion(null)
         setExplodeBusy(null)
         setExplodeError(null)
-        if (!synthetic) chartStateApi.setPanel(panelId, shown).catch(() => {})
+        if (!synthetic && !dual) chartStateApi.setPanel(panelId, shown).catch(() => {})
       })
       .catch((err: Error) => !stale && setFailed({ query, message: err.message }))
     return () => {
@@ -350,6 +439,31 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
       )
   }
 
+  const fibPicking = !!fib && fib.points.length < 2
+  const fibPoints = useMemo(
+    () => (fib?.hover && fibPicking ? [...fib.points, fib.hover] : fib?.points),
+    [fib, fibPicking],
+  )
+  const fibHint = !fib ? null : ['Fib: click the top', 'Fib: click the bottom', null][fib.points.length]
+
+  const pickFibPoint = useCallback((point: ChartPoint) => {
+    setFib((f) => (f && f.points.length < 2 ? { points: [...f.points, point], hover: null } : f))
+  }, [])
+  const hoverFibPoint = useCallback((point: ChartPoint | null) => {
+    setFib((f) => (f?.points.length === 1 ? { ...f, hover: point } : f))
+  }, [])
+
+  const changeFib = useCallback((points: ChartPoint[]) => setFib({ points, hover: null }), [])
+  const removeFib = useCallback(() => setFib(null), [])
+
+  // A drawing belongs to the prices it was made on: it stays across timeframes, not tickers or rescaling.
+  const drawnOn = JSON.stringify([loaded?.query.ticker, loaded?.query.dual, zeroFactor])
+  const [fibDrawnOn, setFibDrawnOn] = useState(drawnOn)
+  if (fibDrawnOn !== drawnOn) {
+    setFibDrawnOn(drawnOn)
+    setFib(null)
+  }
+
   const shownSynthetic =
     loaded && isSynthetic(loaded.query.timeframe) ? SYNTHETIC_BY_VALUE[loaded.query.timeframe] : null
   const baseInterval = loaded?.view.chart.interval
@@ -359,6 +473,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
   /** Where the visible window of the real (not exploded) chart is remembered. */
   function realRangeKey() {
     if (!loaded) return ''
+    if (loaded.query.dual) return dualKey(loaded.query)
     return shownSynthetic
       ? syntheticKey(loaded.query.ticker, shownSynthetic.value)
       : chartKey(loaded.view.chart)
@@ -441,7 +556,9 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
   // Exploded bars are made up, so their window is never saved to the server.
   const handleRangeChange = explosion
     ? (_: ChartRef, range: TimeRange) => rangesRef.current.set(explodedRangeKey, range)
-    : shownSynthetic
+    : loaded?.query.dual
+      ? (_: ChartRef, range: TimeRange) => rangesRef.current.set(dualKey(loaded.query), range)
+      : shownSynthetic
       ? (chart: ChartRef, range: TimeRange) =>
           rangesRef.current.set(syntheticKey(chart.ticker, shownSynthetic.value), range)
       : handleVisibleRangeChange
@@ -466,6 +583,8 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
       interval: loaded.query.timeframe,
       from: Math.floor(range.from),
       to: Math.ceil(range.to),
+      ticker2: loaded.query.dual?.ticker ?? '',
+      join_date: loaded.query.dual?.date ?? '',
     })
       .then(() => setSaveStatus('saved'))
       .catch(() => setSaveStatus('failed'))
@@ -477,14 +596,54 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
   const alreadyAdded =
     !!loaded &&
     savedViews.some(
-      (v) => v.interval === loaded.query.timeframe && normalizeTicker(v.ticker) === normalizeTicker(loaded.data.ticker),
+      (v) =>
+        v.interval === loaded.query.timeframe &&
+        normalizeTicker(v.ticker) === normalizeTicker(loaded.data.ticker) &&
+        normalizeTicker(v.ticker2 ?? '') === normalizeTicker(loaded.query.dual?.ticker ?? '') &&
+        (v.join_date ?? '') === (loaded.query.dual?.date ?? ''),
     )
+
+  useEffect(() => {
+    if (!selected) return
+    const onKey = (e: KeyboardEvent) => {
+      const key = e.key.toLowerCase()
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (key !== 'z' && key !== 'x')) return
+      if (isTextEntry(e.target) || document.querySelector('dialog[open]')) return
+      e.preventDefault()
+      const history = historyRef.current
+      const index = history.index + (key === 'z' ? -1 : 1)
+      const step = history.steps[index]
+      if (!step) return
+      const current = history.steps[history.index]
+      history.index = index
+      setTickerInput(step.ticker)
+      setDualOn(!!step.dual)
+      setSecondInput(step.dual?.ticker ?? '')
+      setJoinDate(step.dual?.date ?? '')
+      // Going back over a timeframe change stays on the same dates, as making it did.
+      const keepView = step.ticker === current.ticker && step.dual?.ticker === current.dual?.ticker
+      setQuery({ ...step, force: false, keepView, fromHistory: true })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selected])
 
   function handleSubmit(e: FormEvent) {
     e.preventDefault()
+    // Leave the box, so that Ctrl+Z straight after loading undoes the chart rather than the typing.
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
     const ticker = normalizeTicker(tickerInput)
     setTickerInput(ticker)
-    if (ticker) setQuery({ ticker, timeframe, force })
+    const second = normalizeTicker(secondInput)
+    setSecondInput(second)
+    if (!ticker || (dualOn && (!second || !joinDate))) return
+    setQuery({ ticker, timeframe, force, dual: dualOn ? { ticker: second, date: joinDate } : undefined })
+  }
+
+  function toggleDual() {
+    setDualOn(!dualOn)
+    // Switching off goes straight back to the first input on its own.
+    if (dualOn && query?.dual) setQuery({ ticker: query.ticker, timeframe, force })
   }
 
   const last = shownCandles.at(-1)
@@ -492,7 +651,11 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
   const lastChange = last && prev ? ((last.close - prev.close) / prev.close) * 100 : null
 
   return (
-    <section className={`chart-panel ${theme}`}>
+    <section
+      className={`chart-panel ${theme} ${selected ? 'selected' : ''}`}
+      onPointerDownCapture={() => onSelect(panelId)}
+      onFocusCapture={() => onSelect(panelId)}
+    >
       <form className="chart-toolbar" onSubmit={handleSubmit}>
         <input
           className="ticker-input"
@@ -501,6 +664,31 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
           onChange={(e) => setTickerInput(e.target.value)}
           aria-label="Ticker"
         />
+        {dualOn && (
+          <>
+            <input
+              className="ticker-input"
+              placeholder="Second ticker or formula (after the join)"
+              value={secondInput}
+              onChange={(e) => setSecondInput(e.target.value)}
+              aria-label="Second ticker"
+              required
+            />
+            <label className="join-date">
+              Join on
+              <input type="date" value={joinDate} onChange={(e) => setJoinDate(e.target.value)} required />
+            </label>
+          </>
+        )}
+        <button
+          type="button"
+          className={dualOn ? 'active' : ''}
+          aria-pressed={dualOn}
+          onClick={toggleDual}
+          title="Join two inputs into one chart on a date; the second is rescaled so there is no jump"
+        >
+          Dual
+        </button>
         <div className="timeframes" role="group" aria-label="Timeframe">
           {TIMEFRAME_COLUMNS.flatMap(({ real, synthetic }, column) =>
             [...synthetic, real].map(
@@ -518,7 +706,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
                         ? `Synthetic: every ${tf.size} ${INTERVAL_LABELS[tf.base]} bars merged in the browser. Not cached or saved; `
                         : undefined
                     }
-                    onClick={() => query && setQuery({ ...query, timeframe: tf.value, force })}
+                    onClick={() => query && setQuery({ ...query, timeframe: tf.value, force, keepView: true, fromHistory: false })}
                   >
                     {tf.label}
                   </button>
@@ -539,7 +727,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
           disabled={candles.length === 0 || saveStatus === 'saving' || alreadyAdded}
           title={
             alreadyAdded
-              ? 'This ticker and timeframe are already in Saved views. Delete it there to add it again.'
+              ? 'This chart and timeframe are already in Saved views. Delete it there to add it again.'
               : `Save this chart's ticker, timeframe and visible window to Saved views. Open it again later in ${label}.`
           }
         >
@@ -570,6 +758,19 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
           title="Find a pattern in the visible bars that repeats at a larger scale, boxed in yellow. Click again to clear."
         >
           Fractal
+        </button>
+        <button
+          type="button"
+          className={fib ? 'active' : ''}
+          onClick={() => setFib(fib ? null : { points: [], hover: null })}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            onConfigureFib()
+          }}
+          disabled={candles.length === 0}
+          title="Fib retracement: click the top, then the bottom. Drag it, its edges or corners to adjust; click it and press Delete to remove it. Right-click to set the levels."
+        >
+          Fib
         </button>
         <ExplodeControl
           targets={targets}
@@ -618,6 +819,13 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
       {loaded && last && (
         <div className="chart-legend">
           <strong>{loaded.data.ticker}</strong>
+          {loaded.query.dual && (
+            <>
+              <span>then</span>
+              <strong>{loaded.query.dual.ticker}</strong>
+              <span>from {loaded.query.dual.date}</span>
+            </>
+          )}
           <span>
             {explosion
               ? EXPLODE_LABELS[explosion.into]
@@ -644,6 +852,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
             <span className="change-hint">Zero base: 1 = {Number((1 / zeroFactor).toPrecision(6))}</span>
           )}
           {fractalHint && <span className="fractal-hint">{fractalHint}</span>}
+          {fibHint && <span className="change-hint">{fibHint}</span>}
           <span className="chart-source">
             {SOURCE_LABELS[loaded.data.source]}{' '}
             {new Date(loaded.data.fetched_at).toLocaleString()}
@@ -661,6 +870,15 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         changeBand={changeBand}
         boxes={fractalBoxes}
         indicatorStretch={2}
+        fibPoints={fibPoints}
+        fibLevels={fibLevels}
+        onPickPoint={fibPicking ? pickFibPoint : undefined}
+        onHoverPoint={fib?.points.length === 1 ? hoverFibPoint : undefined}
+        pickSnap={fib?.points.length === 1 ? 'low' : 'high'}
+        onConfigureFib={onConfigureFib}
+        onChangeFib={fib?.points.length === 2 ? changeFib : undefined}
+        onRemoveFib={removeFib}
+        joinTime={loaded?.joinTime ?? null}
         onPickTime={change?.phase === 'left' || change?.phase === 'right' ? pickChangeEdge : undefined}
         onDragPrice={change?.phase === 'drag' ? dragChange : undefined}
         onVisibleRangeChange={handleRangeChange}

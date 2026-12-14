@@ -1,0 +1,39 @@
+.modal {
+  width: min(1200px, 95vw);
+  max-height: 85vh;
+  padding: 0;
+  border: 1px solid #2a2e39;
+  border-radius: 8px;
+  color-scheme: light dark;
+  background: Canvas;
+  color: CanvasText;
+}
+
+.modal::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+.modal-body {
+  position: relative;
+  padding: 16px;
+}
+
+.modal-body .saved-views {
+  margin-top: 0;
+}
+
+.modal-close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid #2a2e39;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}

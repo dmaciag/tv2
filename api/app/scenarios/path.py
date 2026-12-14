@@ -10,6 +10,8 @@ from app.schemas.symbol import Candle
 
 
 TICK_HOURS = {"4h": 1 / 12, "1d": 0.5, "1wk": 0.5, "3mo": 3.25}
+# Short target bars need finer ticks, or each one is only a couple of points with no real wicks.
+TARGET_TICK_HOURS = {"1h": 1 / 12, "30m": 1 / 12, "15m": 1 / 24}
 GAP_TICK_WEIGHT = 0.08
 TEXTURE_SCALE = {"4h": 1.0, "1d": 1.0, "1wk": 1.0, "3mo": 0.8}
 

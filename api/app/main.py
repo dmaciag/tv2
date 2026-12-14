@@ -9,6 +9,7 @@ from app.routers import (
     arithmetic_router,
     chart_state_router,
     explode_router,
+    fib_router,
     fractal_router,
     indicator_router,
     saved_view_router,
@@ -39,6 +40,7 @@ app.include_router(explode_router.router)
 app.include_router(indicator_router.router)
 app.include_router(fractal_router.router)
 app.include_router(saved_view_router.router)
+app.include_router(fib_router.router)
 
 
 @app.get("/api/health")

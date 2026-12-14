@@ -1,9 +1,9 @@
 from collections.abc import Sequence
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.models.saved_view import SavedView
+from app.models.saved_view import PanelDefault, SavedView
 
 
 class SavedViewRepository:
@@ -20,13 +20,14 @@ class SavedViewRepository:
     def get(self, view_id: int) -> SavedView | None:
         return self.db.get(SavedView, view_id)
 
-    def upsert(self, ticker: str, interval: str, range_from: int, range_to: int) -> SavedView:
-        view = self.db.scalar(
-            select(SavedView).where(SavedView.ticker == ticker, SavedView.interval == interval)
-        )
+    def upsert(
+        self, ticker: str, interval: str, range_from: int, range_to: int, ticker2: str = "", join_date: str = ""
+    ) -> SavedView:
+        key = {"ticker": ticker, "interval": interval, "ticker2": ticker2, "join_date": join_date}
+        view = self.db.scalar(select(SavedView).filter_by(**key))
         if view is None:
             top = self.db.scalar(select(func.min(SavedView.position))) or 0
-            view = SavedView(ticker=ticker, interval=interval, position=top - 1)
+            view = SavedView(**key, position=top - 1)
         view.range_from = range_from
         view.range_to = range_to
         self.db.add(view)
@@ -42,6 +43,17 @@ class SavedViewRepository:
             view.position = position
         self.db.commit()
 
+    def defaults(self) -> dict[str, int]:
+        return {row.panel: row.view_id for row in self.db.scalars(select(PanelDefault))}
+
+    def set_default(self, panel: str, view_id: int | None) -> None:
+        self.db.execute(delete(PanelDefault).where(PanelDefault.panel == panel))
+        if view_id is not None:
+            self.db.add(PanelDefault(panel=panel, view_id=view_id))
+        self.db.commit()
+
     def delete(self, view: SavedView) -> None:
+        # SQLite reuses the highest id, so a default must not outlive its view.
+        self.db.execute(delete(PanelDefault).where(PanelDefault.view_id == view.id))
         self.db.delete(view)
         self.db.commit()

@@ -1,0 +1,96 @@
+.modal:has(.fib-config) {
+  width: min(320px, 95vw);
+}
+
+.fib-config {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fib-config h2,
+.fib-config p {
+  margin: 0;
+  font-size: 16px;
+}
+
+.fib-config p {
+  font-size: 12px;
+  opacity: 0.7;
+}
+
+.fib-config button,
+.fib-config input {
+  height: 28px;
+  border: 1px solid #6a6d78;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+
+.fib-config button {
+  cursor: pointer;
+}
+
+.fib-config .fib-add {
+  font-size: 18px;
+}
+
+.fib-config form {
+  display: flex;
+  gap: 6px;
+}
+
+.fib-config input[type='number'] {
+  flex: 1;
+  min-width: 0;
+  padding: 0 8px;
+}
+
+.fib-config form button {
+  padding: 0 12px;
+}
+
+.fib-config ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fib-config input[type='color'] {
+  width: 44px;
+  padding: 2px;
+  cursor: pointer;
+}
+
+.fib-config li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 2px 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fib-config li span {
+  flex: 1;
+}
+
+.fib-config li input[type='color'] {
+  height: 22px;
+}
+
+.fib-config li.added {
+  background: color-mix(in srgb, #2962ff 20%, transparent);
+}
+
+.fib-config li button {
+  width: 24px;
+  height: 22px;
+  border-color: transparent;
+}
+
+.fib-config .fib-save-error {
+  color: #ef5350;
+}
