@@ -1,0 +1,127 @@
+.pattern-inspector {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 5;
+  box-sizing: border-box;
+  width: 290px;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  overflow-y: auto;
+  padding: 10px 12px;
+  border: 1px solid #f5c518;
+  border-radius: 6px;
+  background: var(--panel-bg);
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.pattern-inspector header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.pattern-inspector header span {
+  opacity: 0.7;
+}
+
+.pattern-inspector button {
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pattern-inspector button:hover:not(:disabled) {
+  background: var(--panel-hover);
+}
+
+.pattern-inspector header button {
+  margin-left: auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+
+.pattern-inspector dl,
+.pattern-inspector ul {
+  margin: 8px 0 0;
+}
+
+.pattern-inspector ul {
+  padding-left: 16px;
+}
+
+.pattern-inspector dd {
+  margin: 0;
+}
+
+.pattern-scores > div {
+  display: grid;
+  grid-template-columns: 108px 1fr 24px;
+  gap: 8px;
+  align-items: center;
+}
+
+.pattern-scores dd:first-of-type {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--panel-hover);
+}
+
+.pattern-scores i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: #f5c518;
+}
+
+.pattern-scores dd:last-child {
+  text-align: right;
+}
+
+.pattern-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pattern-facts dt {
+  flex: none;
+  opacity: 0.7;
+}
+
+.pattern-facts dd {
+  text-align: right;
+}
+
+.pattern-verdict {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.pattern-verdict button {
+  flex: 1;
+  height: 28px;
+}
+
+.pattern-verdict button.accepted {
+  border-color: #26a69a;
+  color: #26a69a;
+}
+
+.pattern-verdict button.rejected,
+.pattern-inspector .pattern-error {
+  border-color: #ef5350;
+  color: #ef5350;
+}
+
+.pattern-inspector p {
+  margin-top: 8px;
+}

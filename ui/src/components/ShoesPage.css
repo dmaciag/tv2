@@ -1,0 +1,207 @@
+.shoes-page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  height: 100vh;
+  padding: 12px 0;
+  text-align: left;
+  font-size: 14px;
+}
+
+.shoes-page > header,
+.shoe-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.shoes-page h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.shoes-page label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.shoe-tickers {
+  margin-left: auto;
+}
+
+.shoe-run,
+.shoe-open {
+  border: 1px solid #2962ff;
+  border-radius: 4px;
+  background: #2962ff;
+  color: #ffffff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.shoe-run {
+  min-width: 92px;
+  height: 32px;
+}
+
+.shoe-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.shoe-tabs button {
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.shoe-tabs button.active {
+  border-bottom-color: #2962ff;
+  color: var(--text-h);
+}
+
+.shoe-tab {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+/* Kept on the page, so a scan and its rows carry on behind the other tab. */
+.shoe-tab.hidden {
+  display: none;
+}
+
+.shoe-select-action {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: none;
+  color: var(--text-h);
+  font: inherit;
+  cursor: pointer;
+}
+
+.shoe-select-action:disabled,
+.shoe-run:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.shoe-open {
+  height: 26px;
+  padding: 0 12px;
+  font-size: 12px;
+  line-height: 24px;
+}
+
+.shoe-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.shoe-progress-track {
+  flex: 1;
+  height: 10px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--border);
+}
+
+.shoe-progress-track > div {
+  height: 100%;
+  border-radius: 5px;
+  background: #22c55e;
+  transition: width 0.15s linear;
+}
+
+.shoe-progress strong {
+  min-width: 52px;
+  text-align: right;
+  color: var(--text-h);
+}
+
+.shoe-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--border);
+  border-top-color: #22c55e;
+  border-radius: 50%;
+  animation: shoe-spin 0.8s linear infinite;
+}
+
+@keyframes shoe-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shoe-spinner {
+    animation-duration: 4s;
+  }
+}
+
+.shoe-error {
+  color: #ef5350;
+}
+
+.shoe-grid {
+  flex: 1;
+  min-height: 0;
+}
+
+.shoe-search {
+  flex: 1;
+  box-sizing: border-box;
+  max-width: 420px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: none;
+  color: var(--text-h);
+  font: inherit;
+}
+
+.shoe-picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.shoe-picks button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: none;
+  color: var(--text-h);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.shoe-picks button.active {
+  border-color: #2962ff;
+  background: #2962ff;
+  color: #ffffff;
+}
+
+.shoe-picks button.clear {
+  border-color: transparent;
+  color: inherit;
+}

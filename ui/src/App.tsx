@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import type { ChartRef } from './api/chartStateApi'
 import { fibApi, type FibLevel } from './api/fibApi'
 import { savedViewApi, type SavedView, type SavedViewInput } from './api/savedViewApi'
 import { ChartPanel, type OpenRequest } from './components/ChartPanel'
 import { FibConfigModal } from './components/FibConfigModal'
 import { Modal } from './components/Modal'
+import { NavMenu, type PageId } from './components/NavMenu'
+import { PatternConfigModal } from './components/PatternConfigModal'
 import { SavedViewsGrid } from './components/SavedViewsGrid'
+import { ShoesPage } from './components/ShoesPage'
+import { applyTheme, initialTheme, saveTheme, type Theme } from './types/theme'
 import './App.css'
 
 const LEFT_DEFAULT: ChartRef = { ticker: 'MSFT', interval: '1wk' }
@@ -23,6 +27,14 @@ const PANELS = [
 const DEFAULT_CHART_COUNT = 2
 
 function App() {
+  const [page, setPage] = useState<PageId>('charts')
+  const [theme, setTheme] = useState<Theme>(initialTheme)
+  useLayoutEffect(() => applyTheme(theme), [theme])
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark'
+    setTheme(next)
+    saveTheme(next)
+  }
   const [views, setViews] = useState<SavedView[]>([])
   const [showViews, setShowViews] = useState(false) // hidden unless asked for
   const [openRequests, setOpenRequests] = useState<Record<string, OpenRequest>>({})
@@ -31,6 +43,9 @@ function App() {
   const [fibLevels, setFibLevels] = useState<FibLevel[]>([])
   const [configuringFib, setConfiguringFib] = useState(false)
   const openFibConfig = useCallback(() => setConfiguringFib(true), [])
+  const [configuringPatterns, setConfiguringPatterns] = useState(false)
+  const openPatternConfig = useCallback(() => setConfiguringPatterns(true), [])
+  const [patternSettingsVersion, setPatternSettingsVersion] = useState(0) // raised to make every chart scan again
   const [fibSaveError, setFibSaveError] = useState<string | null>(null)
   /** Show the levels the server now holds, or say that the change did not reach it. */
   const storeFibLevels = (saving: Promise<{ levels: FibLevel[] }>) => {
@@ -115,41 +130,54 @@ function App() {
 
   return (
     <main>
-      <div className="workspace">
-        <div className="layout-bar">
-          <button type="button" className="saved-views-toggle" onClick={() => setShowViews(true)}>
-            Show saved views
-          </button>
-          <button type="button" className="fib-config-toggle" onClick={openFibConfig} title="Fib level configuration">
-            +
-          </button>
-          <label>
-            Layout
-            <select value={chartCount} onChange={(e) => changeLayout(Number(e.target.value))}>
-              {PANELS.map((_, i) => (
-                <option key={i} value={i + 1}>
-                  {i + 1} {i === 0 ? 'chart' : 'charts'}
-                </option>
+      <NavMenu current={page} onChange={setPage} />
+      {/* Both pages stay in place, so charts keep their position and a scan its results. */}
+      <div className="pages">
+        <div className={`page ${page === 'charts' ? '' : 'hidden'}`}>
+          <div className="workspace">
+            <div className="layout-bar">
+              <button type="button" className="saved-views-toggle" onClick={() => setShowViews(true)}>
+                Show saved views
+              </button>
+              <button type="button" className="fib-config-toggle" onClick={openFibConfig} title="Fib level configuration">
+                +
+              </button>
+              <label>
+                Layout
+                <select value={chartCount} onChange={(e) => changeLayout(Number(e.target.value))}>
+                  {PANELS.map((_, i) => (
+                    <option key={i} value={i + 1}>
+                      {i + 1} {i === 0 ? 'chart' : 'charts'}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className={`chart-grid charts-${chartCount}`}>
+              {shownPanels.map((panel) => (
+                <ChartPanel
+                  key={panel.id}
+                  panelId={panel.id}
+                  label={panel.label}
+                  defaultChart={panel.defaultChart}
+                  openRequest={openRequests[panel.id] ?? null}
+                  onSaveView={saveView}
+                  savedViews={views}
+                  selected={page === 'charts' && panel.id === selectedPanel}
+                  onSelect={setSelectedPanel}
+                  fibLevels={fibLevels}
+                  onConfigureFib={openFibConfig}
+                  patternSettingsVersion={patternSettingsVersion}
+                  onConfigurePatterns={openPatternConfig}
+                  theme={theme}
+                  onToggleTheme={toggleTheme}
+                />
               ))}
-            </select>
-          </label>
+            </div>
+          </div>
         </div>
-        <div className={`chart-grid charts-${chartCount}`}>
-          {shownPanels.map((panel) => (
-            <ChartPanel
-              key={panel.id}
-              panelId={panel.id}
-              label={panel.label}
-              defaultChart={panel.defaultChart}
-              openRequest={openRequests[panel.id] ?? null}
-              onSaveView={saveView}
-              savedViews={views}
-              selected={panel.id === selectedPanel}
-              onSelect={setSelectedPanel}
-              fibLevels={fibLevels}
-              onConfigureFib={openFibConfig}
-            />
-          ))}
+        <div className={`page ${page === 'shoes' ? '' : 'hidden'}`}>
+          <ShoesPage theme={theme} patternSettingsVersion={patternSettingsVersion} />
         </div>
       </div>
       {configuringFib && (
@@ -164,9 +192,16 @@ function App() {
           onClose={() => setConfiguringFib(false)}
         />
       )}
+      {configuringPatterns && (
+        <PatternConfigModal
+          onSaved={() => setPatternSettingsVersion((v) => v + 1)}
+          onClose={() => setConfiguringPatterns(false)}
+        />
+      )}
       {showViews && (
         <Modal label="Saved views" onClose={() => setShowViews(false)}>
           <SavedViewsGrid
+            theme={theme}
             views={views}
             panels={PANELS}
             defaults={defaults}

@@ -1,0 +1,8 @@
+{
+  "name": "shoe",
+  "note": "Drawn by hand from the written description of the pattern: a sharp climb, a rounded top, a drop, a plateau about twice as long as the top, then a taper. Values are in indicator units on one shared scale; t is the share of the pattern elapsed. Replace the numbers to change the reference.",
+  "t":        [0, 0.035, 0.07, 0.105, 0.14, 0.175, 0.21, 0.255, 0.30, 0.345, 0.39, 0.43, 0.465, 0.505, 0.545, 0.585, 0.625, 0.665, 0.705, 0.745, 0.80, 0.85, 0.90, 0.95, 1],
+  "adx":      [14, 16, 22, 30, 37, 41.5, 43.6, 44.5, 43.5, 40.5, 36.8, 34.5, 34, 34.5, 35.2, 35.5, 35.6, 35.4, 35, 34, 31.5, 28, 24, 21, 18.5],
+  "minus_di": [19, 25, 31, 35, 36.5, 38, 37, 38, 36, 33, 31, 29.5, 30.5, 29.5, 31.5, 30.5, 31.5, 30, 30.5, 28.5, 26.5, 25, 22.5, 21, 20],
+  "plus_di":  [17, 13.5, 11, 9.5, 8.5, 8, 8, 8.5, 9, 9.5, 10, 10, 9.5, 9.5, 9, 9.5, 9, 9.5, 10, 11, 12, 13, 14.5, 15.5, 16.5]
+}

@@ -1,0 +1,65 @@
+.modal:has(.pattern-config) {
+  width: min(560px, 95vw);
+}
+
+.pattern-config {
+  font-size: 13px;
+  text-align: left;
+}
+
+.pattern-config h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.pattern-config fieldset {
+  margin: 12px 0 0;
+  padding: 4px 12px 8px;
+  border: 1px solid #6a6d78;
+  border-radius: 4px;
+}
+
+.pattern-config label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+}
+
+.pattern-config input[type='number'],
+.pattern-config button {
+  box-sizing: border-box;
+  height: 26px;
+  border: 1px solid #6a6d78;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.pattern-config input[type='number'] {
+  flex: none;
+  width: 84px;
+  padding: 0 6px;
+}
+
+.pattern-config button {
+  padding: 0 12px;
+  cursor: pointer;
+}
+
+.pattern-config footer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding: 8px 0;
+  background: Canvas;
+}
+
+.pattern-config .pattern-config-error {
+  margin-top: 8px;
+  color: #ef5350;
+}

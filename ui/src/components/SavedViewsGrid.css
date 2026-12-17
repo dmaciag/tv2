@@ -46,11 +46,9 @@
 }
 
 /* White would vanish on the light theme's white list. */
-@media (prefers-color-scheme: light) {
-  .saved-view-actions button.open-in {
-    border-color: #131722;
-    color: #131722;
-  }
+:where(:root[data-theme='light']) .saved-view-actions button.open-in {
+  border-color: #131722;
+  color: #131722;
 }
 
 .saved-view-actions button.danger {

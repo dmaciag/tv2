@@ -1,0 +1,35 @@
+.nav-menu {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 48px;
+  height: 100vh;
+  padding: 12px 2px;
+  border-right: 1px solid var(--border);
+}
+
+.nav-menu button {
+  padding: 8px 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  letter-spacing: 0;
+  text-align: center;
+  cursor: pointer;
+}
+
+.nav-menu button:hover {
+  background: var(--code-bg);
+}
+
+.nav-menu button[aria-current='page'] {
+  background: color-mix(in srgb, #2962ff 18%, transparent);
+  color: var(--text-h);
+}

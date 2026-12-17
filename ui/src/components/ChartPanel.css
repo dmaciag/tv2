@@ -212,11 +212,21 @@
   color: var(--panel-active);
 }
 
-.chart-legend .fractal-hint {
+.chart-legend .fractal-hint,
+.chart-legend .pattern-hint {
   color: #c9a000;
 }
 
-.chart-panel.dark .chart-legend .fractal-hint {
+.chart-legend .pattern-hint {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.chart-panel.dark .chart-legend .fractal-hint,
+.chart-panel.dark .chart-legend .pattern-hint {
   color: #f5c518;
 }
 

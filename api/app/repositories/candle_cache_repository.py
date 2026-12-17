@@ -23,6 +23,13 @@ class CandleCacheRepository:
         candles = [Candle(**c) for c in data["candles"]]
         return candles, datetime.fromisoformat(data["fetched_at"])
 
+    def saved_at(self, ticker: str, interval: str) -> float | None:
+        """When these bars were last written, without reading them."""
+        try:
+            return self._path(ticker, interval).stat().st_mtime
+        except FileNotFoundError:
+            return None
+
     def save(self, ticker: str, interval: str, candles: list[Candle], fetched_at: datetime) -> None:
         path = self._path(ticker, interval)
         path.parent.mkdir(parents=True, exist_ok=True)

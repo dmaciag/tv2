@@ -23,14 +23,16 @@ import {
 import { explodeDown, explodeTargets, SCENARIOS, type ScenarioId } from '../types/explode'
 import { joinSeries } from '../types/dual'
 import { shiftCandles } from '../types/priceShift'
+import { isShoeTimeframe } from '../types/pattern'
+import type { Theme } from '../types/theme'
 import { mergeCandles } from '../types/synthetic'
 import { scaleCandles, zeroBaseFactor } from '../types/zeroBase'
 import { ExplodeControl } from './ExplodeControl'
 import type { ChartPoint } from './fibPrimitive'
-import { PriceChart, type ChartTheme, type ChartView } from './PriceChart'
+import { PatternInspector } from './PatternInspector'
+import { PriceChart, type ChartView } from './PriceChart'
+import { usePatterns } from './usePatterns'
 import './ChartPanel.css'
-
-const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
 
 const NO_DATA = { candles: [], indicators: [] }
 
@@ -122,9 +124,15 @@ interface Props {
   onSelect: (panelId: string) => void
   fibLevels: FibLevel[]
   onConfigureFib: () => void
+  /** Changes when the detection settings do. */
+  patternSettingsVersion: number
+  onConfigurePatterns: () => void
+  /** Shared by the page and every chart. */
+  theme: Theme
+  onToggleTheme: () => void
 }
 
-export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveView, savedViews, selected, onSelect, fibLevels, onConfigureFib }: Props) {
+export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveView, savedViews, selected, onSelect, fibLevels, onConfigureFib, patternSettingsVersion, onConfigurePatterns, theme, onToggleTheme }: Props) {
   // The top, then the bottom; `hover` follows the mouse while the bottom is still to be picked.
   const [fib, setFib] = useState<{ points: ChartPoint[]; hover: ChartPoint | null } | null>(null)
   // Everything this chart has shown since the page loaded, and where undo has got to in it.
@@ -144,7 +152,6 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
   const [joinDate, setJoinDate] = useState('')
   const [failed, setFailed] = useState<{ query: Query; message: string } | null>(null)
 
-  const [theme, setTheme] = useState<ChartTheme>(darkQuery.matches ? 'dark' : 'light')
   const [logScale, setLogScale] = useState(true)
   const [resetKey, setResetKey] = useState(0)
 
@@ -402,6 +409,49 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         : shownFractal?.status === 'error'
           ? `Fractal: ${shownFractal.message}`
           : null
+
+  const [patternsOn, setPatternsOn] = useState(false)
+  const [selectedPattern, setSelectedPattern] = useState<string | null>(null)
+  // Bars the user dragged or exploded are not market data; Zero base only rescales, which ADX ignores.
+  const madeUp = !!explosion || changedCandles !== candles
+  const patternSymbol = loaded
+    ? loaded.data.ticker +
+      (loaded.query.dual ? ` then ${loaded.query.dual.ticker} from ${loaded.query.dual.date}` : '') +
+      (madeUp ? ' (edited)' : '')
+    : ''
+  const shownTimeframe = explosion?.into ?? loaded?.query.timeframe ?? ''
+  const canFindShoes = isShoeTimeframe(shownTimeframe)
+  const { patterns, error: patternError, scanning, judge } = usePatterns(
+    changedCandles,
+    patternSymbol,
+    shownTimeframe,
+    patternsOn,
+    patternSettingsVersion,
+  )
+  const inspected = patterns.find((p) => String(p.primary_peak) === selectedPattern)
+  const patternBoxes = useMemo(
+    () =>
+      patterns.map((p) => {
+        const id = String(p.primary_peak)
+        return {
+          id,
+          start: p.start,
+          end: p.end,
+          low: p.low,
+          high: p.high,
+          label: `${p.scores.overall.toFixed(0)}${p.status === 'developing' ? ' developing' : ''}${p.label === 'accepted' ? ' ✓' : p.label === 'rejected' ? ' ✕' : ''}`,
+          tone: id === selectedPattern ? ('selected' as const) : p.label === 'rejected' ? ('dim' as const) : undefined,
+        }
+      }),
+    [patterns, selectedPattern],
+  )
+  const patternHint = !patternsOn || !canFindShoes
+    ? null
+    : patternError
+      ? `Shoes: ${patternError}`
+      : scanning
+        ? 'Shoes: scanning…'
+        : `Shoes: ${patterns.length}`
 
   /** Rescale so the lowest price now in view is 1; press again to go back to real prices. */
   function handleZeroBase() {
@@ -772,6 +822,24 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         >
           Fib
         </button>
+        <button
+          type="button"
+          className={patternsOn && canFindShoes ? 'active' : ''}
+          aria-pressed={patternsOn && canFindShoes}
+          disabled={!canFindShoes}
+          onClick={() => setPatternsOn((on) => !on)}
+          onContextMenu={(e) => {
+            e.preventDefault()
+            onConfigurePatterns()
+          }}
+          title={
+            canFindShoes
+              ? 'Find every ADX shoe pattern in this chart and box it in the ADX pane. Click again to clear. Click a box for its scores. Right-click for the detection settings.'
+              : 'Shoes are only looked for on 1D and 1W charts'
+          }
+        >
+          Shoe
+        </button>
         <ExplodeControl
           targets={targets}
           into={explodeInto}
@@ -809,7 +877,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         </button>
         <button
           type="button"
-          onClick={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+          onClick={onToggleTheme}
           title="Toggle dark mode"
         >
           {theme === 'dark' ? '☀' : '☾'}
@@ -852,6 +920,16 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
             <span className="change-hint">Zero base: 1 = {Number((1 / zeroFactor).toPrecision(6))}</span>
           )}
           {fractalHint && <span className="fractal-hint">{fractalHint}</span>}
+          {patternHint && (
+            <button
+              type="button"
+              className="pattern-hint"
+              onClick={onConfigurePatterns}
+              title="Change the detection settings"
+            >
+              {patternHint} ⚙
+            </button>
+          )}
           {fibHint && <span className="change-hint">{fibHint}</span>}
           <span className="chart-source">
             {SOURCE_LABELS[loaded.data.source]}{' '}
@@ -869,6 +947,8 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         view={explosion?.view ?? loaded?.view ?? null}
         changeBand={changeBand}
         boxes={fractalBoxes}
+        adxBoxes={patternBoxes}
+        onSelectAdxBox={setSelectedPattern}
         indicatorStretch={2}
         fibPoints={fibPoints}
         fibLevels={fibLevels}
@@ -886,7 +966,17 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         logScale={logScale}
         resetKey={resetKey}
         priceFactor={zeroFactor ?? 1}
-      />
+      >
+        {inspected && (
+          <PatternInspector
+            key={`${inspected.symbol}:${inspected.timeframe}:${inspected.primary_peak}`}
+            pattern={inspected}
+            canJudge={!madeUp}
+            onJudge={judge}
+            onClose={() => setSelectedPattern(null)}
+          />
+        )}
+      </PriceChart>
     </section>
   )
 }

@@ -17,6 +17,7 @@ import {
   SYNTHETIC_BY_VALUE,
   type ChartTimeframe,
 } from '../types/candle'
+import type { Theme } from '../types/theme'
 import './SavedViewsGrid.css'
 
 ModuleRegistry.registerModules([AllCommunityModule])
@@ -24,7 +25,6 @@ ModuleRegistry.registerModules([AllCommunityModule])
 // Only the first two charts can be given a default view.
 const DEFAULTABLE = 2
 
-const darkQuery = window.matchMedia('(prefers-color-scheme: dark)')
 
 function timeframeLabel(tf: ChartTimeframe) {
   return isSynthetic(tf) ? `${SYNTHETIC_BY_VALUE[tf].label} (synthetic)` : INTERVAL_LABELS[tf]
@@ -45,6 +45,7 @@ function formatTime(seconds: number, withClock: boolean) {
 }
 
 interface Props {
+  theme: Theme
   views: SavedView[]
   panels: { id: string; label: string }[]
   onOpen: (view: SavedView, panelId: string) => void
@@ -55,7 +56,7 @@ interface Props {
   onReorder: (ids: number[]) => void
 }
 
-export function SavedViewsGrid({ views, panels, onOpen, onDelete, onReorder, defaults, onSetDefault }: Props) {
+export function SavedViewsGrid({ theme, views, panels, onOpen, onDelete, onReorder, defaults, onSetDefault }: Props) {
   const columnDefs = useMemo<ColDef<SavedView>[]>(
     () => [
       {
@@ -163,9 +164,9 @@ export function SavedViewsGrid({ views, panels, onOpen, onDelete, onReorder, def
     [panels, onOpen, onDelete, defaults, onSetDefault],
   )
 
-  const theme = useMemo(
-    () => (darkQuery.matches ? themeQuartz.withPart(colorSchemeDarkBlue) : themeQuartz),
-    [],
+  const gridTheme = useMemo(
+    () => (theme === 'dark' ? themeQuartz.withPart(colorSchemeDarkBlue) : themeQuartz),
+    [theme],
   )
 
   function handleRowDragEnd(e: RowDragEndEvent<SavedView>) {
@@ -178,7 +179,7 @@ export function SavedViewsGrid({ views, panels, onOpen, onDelete, onReorder, def
     <section className="saved-views">
       <h2>Saved views</h2>
       <AgGridReact<SavedView>
-        theme={theme}
+        theme={gridTheme}
         rowData={views}
         columnDefs={columnDefs}
         getRowId={(p) => String(p.data.id)}

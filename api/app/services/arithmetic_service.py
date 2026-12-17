@@ -3,10 +3,12 @@ from datetime import UTC, date, datetime
 
 import numpy as np
 
+from app.arithmetic.bars import FIELDS, formula_bars
 from app.arithmetic.expression import ExpressionError, Node, normalize, parse
 from app.repositories.candle_cache_repository import CompositeCacheRepository
 from app.schemas.symbol import Candle, CandleSeries
 from app.services.symbol_service import NoMarketDataError, SymbolService, in_date_range
+from app.tickers import resolve_ticker
 
 SECONDS_PER_DAY = 86_400
 
@@ -37,7 +39,7 @@ class ArithmeticService:
         if not node.tickers():
             raise ExpressionError("Formula needs at least one ticker")
 
-        cached = None if force else self.cache.load(formula, interval)
+        cached = None if force or self._outdated(formula, node, interval) else self.cache.load(formula, interval)
         if cached:
             candles, fetched_at = cached
             source = "cache"
@@ -54,6 +56,17 @@ class ArithmeticService:
         return CandleSeries(
             ticker=formula, interval=interval, source=source, fetched_at=fetched_at, candles=candles
         )
+
+    def _outdated(self, formula: str, node: Node, interval: str) -> bool:
+        """Whether a ticker has been downloaded again since this formula was last calculated."""
+        calculated = self.cache.saved_at(formula, interval)
+        if calculated is None:
+            return False
+        tickers = self.symbol_service.cache
+        saved = (
+            tickers.saved_at(resolve_ticker(t), i) for t in node.tickers() for i in (interval, BUILT_FROM.get(interval, interval))
+        )
+        return any(at is not None and at > calculated for at in saved)
 
     def _compute(self, node: Node, interval: str, force: bool):
         base = BUILT_FROM.get(interval)
@@ -102,16 +115,7 @@ class ArithmeticService:
                 for t, bars in by_key.items()
             }
 
-        with np.errstate(divide="ignore", invalid="ignore"):
-            opens = node.value_of(column("open"))
-            closes = node.value_of(column("close"))
-            adj_closes = node.value_of(column("adj_close"))
-            of_highs = node.value_of(column("high"))
-            of_lows = node.value_of(column("low"))
-        prices = [of_highs, of_lows, opens, closes]
-        high = np.fmax.reduce(prices)
-        low = np.fmin.reduce(prices)
-
+        bars, usable = formula_bars(node, column)
         candles = [
             Candle(
                 time=key * SECONDS_PER_DAY if daily else key,
@@ -122,8 +126,8 @@ class ArithmeticService:
                 adj_close=a,
                 volume=0,
             )
-            for key, o, h, lo, c, a in zip(common, opens, high, low, closes, adj_closes)
-            if np.isfinite([o, h, lo, c, a]).all()
+            for key, ok, o, h, lo, c, a in zip(common, usable, *(bars[field] for field in FIELDS))
+            if ok
         ]
         if not candles:
             raise NoOverlapError(", ".join(series))

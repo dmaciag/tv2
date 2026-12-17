@@ -12,7 +12,9 @@ from app.routers import (
     fib_router,
     fractal_router,
     indicator_router,
+    pattern_router,
     saved_view_router,
+    shoe_scan_router,
     symbol_router,
 )
 
@@ -41,6 +43,8 @@ app.include_router(indicator_router.router)
 app.include_router(fractal_router.router)
 app.include_router(saved_view_router.router)
 app.include_router(fib_router.router)
+app.include_router(pattern_router.router)
+app.include_router(shoe_scan_router.router)
 
 
 @app.get("/api/health")

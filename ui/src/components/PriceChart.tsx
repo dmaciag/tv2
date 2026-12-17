@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   CandlestickSeries,
   type AutoscaleInfo,
@@ -34,6 +34,8 @@ const LINE_COLORS: Record<string, string> = {
   'macd.signal': '#ff6d00',
 }
 const FALLBACK_COLOR = '#b2b5be'
+
+const ADX_LINE = 'adx.adx'
 
 const REFERENCE_LEVELS: Record<string, number[]> = {
   macd: [0],
@@ -216,6 +218,9 @@ interface Props {
   onDragPrice?: (ratio: number, done: boolean) => void
   crosshairSyncId?: string
   boxes?: PriceBox[]
+  /** Boxes over the ADX pane. A click on one gives its id, and a click elsewhere on that pane null. */
+  adxBoxes?: PriceBox[]
+  onSelectAdxBox?: (id: string | null) => void
   /** Height of each indicator pane relative to the price pane's 3. */
   indicatorStretch?: number
   /** What the prices have been multiplied by; the price axis refits when it changes. */
@@ -234,6 +239,8 @@ interface Props {
   onRemoveFib?: () => void
   /** A drawn Fib level was right-clicked. */
   onConfigureFib?: () => void
+  /** Laid over the chart. */
+  children?: ReactNode
 }
 
 const NO_BOXES: PriceBox[] = []
@@ -262,6 +269,8 @@ function snappedPoint(chart: IChartApi, candles: Candle[], time: number, snap: '
 export function PriceChart({
   crosshairSyncId,
   boxes = NO_BOXES,
+  adxBoxes = NO_BOXES,
+  onSelectAdxBox,
   indicatorStretch = 1,
   priceFactor = 1,
   joinTime = null,
@@ -284,6 +293,7 @@ export function PriceChart({
   changeBand = null,
   onPickTime,
   onDragPrice,
+  children,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const chartRef = useRef<IChartApi | null>(null)
@@ -326,12 +336,15 @@ export function PriceChart({
   const priceFactorRef = useRef(priceFactor)
   const priceHeldRef = useRef<{ manual: boolean } | null>(null)
   const boxesPrimitiveRef = useRef<BoxesPrimitive | null>(null)
+  const adxBoxesRef = useRef<BoxesPrimitive | null>(null)
+  const onSelectAdxBoxRef = useRef(onSelectAdxBox)
 
   useEffect(() => {
     onRangeChangeRef.current = onVisibleRangeChange
     onPickTimeRef.current = onPickTime
     onDragPriceRef.current = onDragPrice
-  }, [onVisibleRangeChange, onPickTime, onDragPrice])
+    onSelectAdxBoxRef.current = onSelectAdxBox
+  }, [onVisibleRangeChange, onPickTime, onDragPrice, onSelectAdxBox])
 
   const indicators = useMemo(
     () => [...unorderedIndicators].sort((a, b) => paneRank(a.id) - paneRank(b.id)),
@@ -386,6 +399,7 @@ export function PriceChart({
     })
     boxesPrimitiveRef.current = new BoxesPrimitive()
     candleSeriesRef.current.attachPrimitive(boxesPrimitiveRef.current)
+    adxBoxesRef.current = new BoxesPrimitive()
     fibPrimitiveRef.current = new FibPrimitive()
     candleSeriesRef.current.attachPrimitive(fibPrimitiveRef.current)
     volumeSeriesRef.current = chart.addSeries(HistogramSeries, {
@@ -549,6 +563,12 @@ export function PriceChart({
       }
     })
 
+    chart.subscribeClick((param) => {
+      const adxPane = lineSeriesRef.current.get(ADX_LINE)?.getPane().paneIndex()
+      if (!param.point || adxPane === undefined || param.paneIndex !== adxPane) return
+      onSelectAdxBoxRef.current?.(adxBoxesRef.current?.boxAt(param.point.x, param.point.y) ?? null)
+    })
+
     chart.subscribeCrosshairMove((param) => {
       crosshairTime = param.time === undefined ? null : (param.time as number)
       const hoverPoint = onHoverPointRef.current
@@ -674,6 +694,10 @@ export function PriceChart({
   useEffect(() => {
     boxesPrimitiveRef.current?.setBoxes(boxes)
   }, [boxes])
+
+  useEffect(() => {
+    adxBoxesRef.current?.setBoxes(adxBoxes)
+  }, [adxBoxes])
 
   useEffect(() => {
     changeBandRef.current = changeBand
@@ -840,6 +864,7 @@ export function PriceChart({
               })
             }
           }
+          if (key === ADX_LINE && adxBoxesRef.current) series.attachPrimitive(adxBoxesRef.current)
           lineSeries.set(key, series)
         }
         series.setData(line.values.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })))
@@ -1005,6 +1030,7 @@ export function PriceChart({
           </button>
         ),
       )}
+      {children}
     </div>
   )
 }

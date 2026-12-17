@@ -53,3 +53,11 @@ export function mergeCandles(candles: Candle[], base: Timeframe, size: number): 
   })
   return merged
 }
+
+/** Daily bars as weekly ones dated on their Monday, as the API does when it looks for shoes. */
+export function mergeWeeks(candles: Candle[]): Candle[] {
+  return mergeCandles(candles, '1wk', 1).map((c) => {
+    const day = barDay(c.time)
+    return { ...c, time: (day - ((day + 3) % 7)) * SECONDS_PER_DAY }
+  })
+}

@@ -1,0 +1,139 @@
+"""Every ratio of a ticker to a small basket of others, and a search for shoes in many of them at once.
+
+The search runs in worker processes, so this module only imports what they need.
+"""
+
+from collections.abc import Iterator
+from dataclasses import dataclass
+from itertools import combinations
+from typing import Literal, get_args
+
+import numpy as np
+import pandas as pd
+
+from app.arithmetic.bars import FIELDS, formula_bars
+from app.arithmetic.expression import parse
+from app.indicators.adx import ADX
+from app.patterns.config import PatternConfig
+from app.patterns.engine import ShoeDetector
+
+LINES = ["adx", "plus_di", "minus_di"]
+SECONDS_PER_DAY = 86_400
+
+Timeframe = Literal["1d", "1wk"]
+TIMEFRAMES: tuple[Timeframe, ...] = get_args(Timeframe)  # the only ones searched for shoes
+
+# Tickers in a basket, and the power each is raised to so that the basket as a whole weighs about 1.
+POWERS = {1: "", 2: "^0.5", 3: "^0.33"}
+
+
+def ratios(tickers: list[str]) -> Iterator[str]:
+    """Every ticker over every basket of one to three of the others, smallest baskets first."""
+    for size in POWERS:
+        for top in tickers:
+            for bottom in combinations([t for t in tickers if t != top], size):
+                basket = "*".join(t + POWERS[size] for t in bottom)
+                yield f"{top}/{basket}" if size == 1 else f"{top}/({basket})"
+
+
+def shoe_lines(bars: pd.DataFrame) -> pd.DataFrame:
+    """ADX, +DI and -DI of these bars, from the first bar that has all three."""
+    return pd.DataFrame({key: line for key, (_, line) in ADX().lines(bars).items()})[LINES].dropna()
+
+
+@dataclass
+class DailyPrices:
+    """Daily bars of several tickers on one shared list of days."""
+
+    days: np.ndarray
+    present: dict[str, np.ndarray]  # ticker: whether it traded on each day
+    fields: dict[str, dict[str, np.ndarray]]  # field: ticker: values
+
+
+@dataclass
+class RatioShoe:
+    """The shoes of one ratio on one timeframe, described by the most recent."""
+
+    ratio: str
+    timeframe: Timeframe
+    count: int
+    start: int
+    end: int
+    status: str
+    score: float
+
+
+@dataclass
+class RatioResult:
+    ratio: str
+    shoes: list[RatioShoe]
+    without: list[Timeframe]  # timeframes searched that had none
+    no_data: bool = False
+
+
+def merge_weeks(bars: pd.DataFrame) -> pd.DataFrame:
+    """Daily bars as weekly ones dated on their Monday: the page's mergeWeeks()."""
+    if bars.empty:
+        return bars
+    day = bars.index.to_numpy() // SECONDS_PER_DAY
+    monday = day - (day + 3) % 7
+    first = np.flatnonzero(np.diff(monday, prepend=monday[0] - 1))
+    last = np.append(first[1:], len(bars)) - 1
+    return pd.DataFrame(
+        {
+            "open": bars["open"].to_numpy()[first],
+            "high": np.maximum.reduceat(bars["high"].to_numpy(), first),
+            "low": np.minimum.reduceat(bars["low"].to_numpy(), first),
+            "close": bars["close"].to_numpy()[last],
+        },
+        index=monday[first] * SECONDS_PER_DAY,
+    )
+
+
+def ratio_bars(prices: DailyPrices, ratio: str) -> pd.DataFrame:
+    node = parse(ratio)
+    tickers = node.tickers()
+    shared = np.logical_and.reduce([prices.present[t] for t in tickers])
+    bars, usable = formula_bars(node, lambda field: {t: prices.fields[field][t][shared] for t in tickers})
+    index = prices.days[shared][usable] * SECONDS_PER_DAY
+    return pd.DataFrame({f: bars[f][usable] for f in FIELDS}, index=index)
+
+
+# Set once in each worker process, rather than sent with every batch.
+_prices: DailyPrices
+_detector: ShoeDetector
+
+
+def start_worker(prices: DailyPrices, config: PatternConfig, references: list[np.ndarray]) -> None:
+    global _prices, _detector
+    _prices, _detector = prices, ShoeDetector(config, references)
+
+
+def search_batch(batch: list[tuple[str, list[Timeframe]]]) -> list[RatioResult]:
+    return [search(_prices, _detector, ratio, timeframes) for ratio, timeframes in batch]
+
+
+def search(prices: DailyPrices, detector: ShoeDetector, ratio: str, timeframes: list[Timeframe]) -> RatioResult:
+    daily = ratio_bars(prices, ratio)
+    result = RatioResult(ratio=ratio, shoes=[], without=[], no_data=daily.empty)
+    if daily.empty:
+        return result
+    for timeframe in timeframes:
+        lines = shoe_lines(daily if timeframe == "1d" else merge_weeks(daily))
+        found = detector.scan(*(lines[key].to_numpy() for key in LINES))
+        if not found:
+            result.without.append(timeframe)
+            continue
+        latest = max(found, key=lambda d: d.end)
+        result.shoes.append(
+            RatioShoe(
+                ratio=ratio,
+                timeframe=timeframe,
+                count=len(found),
+                start=int(lines.index[latest.start]),
+                end=int(lines.index[latest.end]),
+                status=latest.status,
+                score=latest.overall,
+            )
+        )
+    return result

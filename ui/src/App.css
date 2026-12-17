@@ -1,5 +1,25 @@
 main {
+  display: flex;
+  align-items: flex-start;
+}
+
+.pages {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.page {
+  box-sizing: border-box;
   padding: 0 16px;
+}
+
+/* Out of sight but still laid out: a chart with no size would lose its position. */
+.page.hidden {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  visibility: hidden;
 }
 
 /* The layout bar and the charts fill the window exactly; anything else is below, by scrolling. */

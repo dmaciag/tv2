@@ -1,0 +1,57 @@
+.modal:has(.shoe-chart) {
+  width: min(1400px, 95vw);
+  max-height: 94vh;
+}
+
+.shoe-chart {
+  display: flex;
+  flex-direction: column;
+  height: calc(94vh - 36px);
+}
+
+.shoe-chart > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 48px 8px 12px; /* clear of the dialog's close button */
+}
+
+.shoe-chart > header button {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.shoe-chart > header button.active {
+  border-color: #f5c518;
+}
+
+.shoe-chart > header button.log {
+  margin-left: auto;
+}
+
+.shoe-chart > header button.log.active {
+  border-color: var(--panel-active);
+  color: var(--panel-active);
+}
+
+.shoe-chart > .price-chart-wrap {
+  flex: 1;
+  min-height: 0;
+}
+
+.shoe-chart-loading {
+  margin: auto;
+}
+
+.shoe-timeframes {
+  display: flex;
+  gap: 4px;
+}
