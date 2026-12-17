@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { indicatorApi } from '../api/indicatorApi'
 import { symbolApi } from '../api/symbolApi'
-import { INTERVAL_LABELS, TIMEFRAMES, type Candle, type IndicatorResult, type Timeframe } from '../types/candle'
+import type { Candle, IndicatorResult } from '../types/candle'
 import { isShoeTimeframe, type ShoeTimeframe } from '../types/pattern'
-import { mergeWeeks } from '../types/synthetic'
+import { CHART_OPTIONS, type ChartOption } from '../types/shoeTimeframes'
 import type { Theme } from '../types/theme'
 import { Modal } from './Modal'
 import { PatternInspector } from './PatternInspector'
@@ -21,19 +21,17 @@ const formatMonth = (seconds: number) =>
   new Date(seconds * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', timeZone: 'UTC' })
 
 interface Loaded {
-  timeframe: Timeframe
+  option: ChartOption
   candles: Candle[]
   indicators: IndicatorResult[]
 }
 
-async function load(ratio: string, timeframe: Timeframe): Promise<Loaded> {
-  // Weeks are merged from the daily bars, as in the scan, so its shoes are found here too.
-  const weekly = timeframe === '1wk'
-  const chart = await symbolApi.chart(ratio, weekly ? '1d' : timeframe, false)
-  if (!weekly) return { timeframe, candles: chart.candles, indicators: chart.indicators }
-  const candles = mergeWeeks(chart.candles)
+async function load(ratio: string, option: ChartOption): Promise<Loaded> {
+  const chart = await symbolApi.chart(ratio, option.source, false)
+  if (!option.merge) return { option, candles: chart.candles, indicators: chart.indicators }
+  const candles = option.merge(chart.candles)
   const ids = chart.indicators.map((i) => i.id)
-  return { timeframe, candles, indicators: await indicatorApi.calculate(candles, ids) }
+  return { option, candles, indicators: await indicatorApi.calculate(candles, ids) }
 }
 
 interface Props {
@@ -47,7 +45,8 @@ interface Props {
 
 /** A ratio's price, MACD and ADX as on the Charts page, with its shoes boxed. */
 export function ShoeChartModal({ ratio, initialTimeframe, theme, patternSettingsVersion, onClose }: Props) {
-  const [timeframe, setTimeframe] = useState<Timeframe>(initialTimeframe)
+  const [option, setOption] = useState(() => CHART_OPTIONS.find((o) => o.value === initialTimeframe)!)
+  const timeframe = option.value
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [logScale, setLogScale] = useState(true)
@@ -57,16 +56,16 @@ export function ShoeChartModal({ ratio, initialTimeframe, theme, patternSettings
 
   useEffect(() => {
     let stale = false
-    load(ratio, timeframe)
+    load(ratio, option)
       .then((result) => !stale && setLoaded(result))
       .catch((err: Error) => !stale && setError(err.message))
     return () => {
       stale = true
     }
-  }, [ratio, timeframe])
+  }, [ratio, option])
 
   // Never the bars of the timeframe just left.
-  const data = loaded?.timeframe === timeframe ? loaded : null
+  const data = loaded?.option === option ? loaded : null
   const candles = data?.candles ?? NO_CANDLES
   const {
     patterns,
@@ -95,15 +94,15 @@ export function ShoeChartModal({ ratio, initialTimeframe, theme, patternSettings
   const { start, end } = focused ?? patterns.at(-1) ?? {}
 
   /** Stays on the dates in view where the new timeframe has them. */
-  function changeTimeframe(next: Timeframe) {
+  function changeTimeframe(next: ChartOption) {
     if (start !== undefined && end !== undefined) setFocused({ start, end })
     setSelected(null)
     setError(null)
-    setTimeframe(next)
+    setOption(next)
   }
 
   const view = useMemo<ChartView>(() => {
-    const chart = { ticker: ratio, interval: timeframe }
+    const chart = { ticker: ratio, interval: option.interval }
     if (start === undefined || end === undefined || !candles.length) return { chart, range: null }
     const margin = (end - start) * MARGIN
     const first = candles[0].time
@@ -112,23 +111,23 @@ export function ShoeChartModal({ ratio, initialTimeframe, theme, patternSettings
     const to = Math.min(end + margin, last)
     // Hourly bars, for one, may not go back that far: then the chart shows its latest bars.
     return { chart, range: from < to ? { from, to } : null }
-  }, [ratio, timeframe, candles, start, end])
+  }, [ratio, option, candles, start, end])
 
   const inspected = patterns.find((p) => String(p.primary_peak) === selected)
 
   return (
-    <Modal label={`${ratio} ${INTERVAL_LABELS[timeframe]}`} onClose={onClose}>
+    <Modal label={`${ratio} ${option.label}`} onClose={onClose}>
       <div className={`chart-panel shoe-chart ${theme}`}>
         <header>
           <strong>{ratio}</strong>
           <div className="shoe-timeframes" role="group" aria-label="Timeframe">
-            {TIMEFRAMES.map((tf) => (
+            {CHART_OPTIONS.map((tf) => (
               <button
                 key={tf.value}
                 type="button"
-                className={tf.value === timeframe ? 'active' : ''}
-                aria-pressed={tf.value === timeframe}
-                onClick={() => changeTimeframe(tf.value)}
+                className={tf === option ? 'active' : ''}
+                aria-pressed={tf === option}
+                onClick={() => changeTimeframe(tf)}
               >
                 {tf.label}
               </button>

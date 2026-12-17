@@ -53,5 +53,10 @@
 
 .shoe-timeframes {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
+}
+
+.shoe-chart > header .shoe-timeframes button {
+  padding: 0 7px;
 }
