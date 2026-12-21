@@ -1,0 +1,208 @@
+.shapes-page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  height: 100vh;
+  padding: 12px 0;
+  text-align: left;
+  font-size: 14px;
+  -webkit-user-select: none;
+  user-select: none; /* a double-click opens a row, and should not mark its words */
+}
+
+.shapes-page input {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.shapes-page > header,
+.shape-actions,
+.shape-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.shapes-page h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.shape-stocks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.shape-stocks button,
+.shape-filters button,
+.shape-button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: none;
+  color: var(--text-h);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.shape-stocks button.active,
+.shape-filters button.active,
+.shape-run {
+  border: 1px solid #2962ff;
+  background: #2962ff;
+  color: #ffffff;
+}
+
+.shape-stocks button.all {
+  border-style: dashed;
+}
+
+.shape-stocks button.unavailable {
+  background: var(--border);
+  color: var(--text);
+  text-decoration: line-through;
+}
+
+.shapes-page button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.shape-run {
+  min-width: 92px;
+  height: 32px;
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.shape-actions label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.shape-actions select,
+.shape-filters input {
+  box-sizing: border-box;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text-h);
+  font: inherit;
+  font-size: 13px;
+}
+
+.shape-filters input {
+  width: 240px;
+}
+
+.shape-button.save,
+.shape-filters .hint {
+  margin-left: auto;
+}
+
+.shape-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.shape-progress-track {
+  flex: 1;
+  height: 14px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--border);
+}
+
+.shape-progress-track > div {
+  height: 100%;
+  border-radius: 7px;
+  background: #22c55e;
+  transition: width 0.15s linear;
+}
+
+.shape-progress strong {
+  min-width: 56px;
+  text-align: right;
+  color: var(--text-h);
+}
+
+.shape-error {
+  margin: 0;
+  color: #ef5350;
+}
+
+.shape-grid {
+  flex: 1;
+  min-height: 0;
+}
+
+.shape-grid .ag-row {
+  cursor: pointer;
+}
+
+.shape-record {
+  margin: 0;
+  font-size: 12px;
+}
+
+.shape-saved {
+  padding: 16px;
+  text-align: left;
+  font-size: 14px;
+}
+
+.shape-saved h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+}
+
+.shape-saved ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shape-saved li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.shape-saved .open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: none;
+  color: var(--text-h);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.shape-saved .open:hover:not(:disabled) {
+  border-color: #2962ff;
+}
+
+.shape-grid .ag-cell.shape-match {
+  border: 2px solid var(--bg);
+  border-radius: 6px;
+}

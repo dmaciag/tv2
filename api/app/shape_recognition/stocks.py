@@ -1,0 +1,28 @@
+"""The tickers in consideration on the Shape recognition page, as Yahoo has them, with a short label."""
+
+STOCKS: list[tuple[str, str, str]] = [
+    ("PLTR", "PLTR", "Palantir"),
+    ("AMZN", "AMZN", "Amazon"),
+    ("NFLX", "NFLX", "Netflix"),
+    ("APP", "APP", "AppLovin"),
+    ("ORCL", "ORCL", "Oracle"),
+    ("TSLA", "TSLA", "Tesla"),
+    ("NVDA", "NVDA", "Nvidia"),
+    ("TTD", "TTD", "The Trade Desk"),
+    ("TEAM", "TEAM", "Atlassian"),
+    ("DUOL", "DUOL", "Duolingo"),
+    ("GTLB", "GTLB", "GitLab"),
+    ("MRNA", "MRNA", "Moderna"),
+    ("SNOW", "SNOW", "Snowflake"),
+    ("ALAB", "ALAB", "Astera Labs"),
+    ("DOGE-USD", "DOGE", "Dogecoin"),
+    ("XRP-USD", "XRP", "XRP"),
+    ("ETH-USD", "ETH", "Ethereum"),
+    ("BTC-USD", "BTC", "Bitcoin"),
+    ("WFTM-USD", "FTM", "Fantom"),
+    ("QCOM", "QCOM", "Qualcomm"),
+    ("CHGG", "CHGG", "Chegg"),
+    ("RKLB", "RKLB", "Rocket Lab"),
+    ("AAOI", "AAOI", "Applied Optoelectronics"),
+    ("SNDK", "SNDK", "SanDisk"),
+]

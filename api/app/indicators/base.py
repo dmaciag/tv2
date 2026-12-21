@@ -44,9 +44,9 @@ def _seeded_average(series: pd.Series, length: int, alpha: float) -> pd.Series:
         return pd.Series(out, index=series.index)
 
     start = valid[0] + length - 1
-    out[start] = values[valid[0] : start + 1].mean()
-    for i in range(start + 1, len(values)):
-        out[i] = alpha * values[i] + (1 - alpha) * out[i - 1]
+    rest = values[start:].copy()
+    rest[0] = values[valid[0] : start + 1].mean()
+    out[start:] = pd.Series(rest).ewm(alpha=alpha, adjust=False).mean()
     return pd.Series(out, index=series.index)
 
 

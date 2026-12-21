@@ -154,6 +154,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
 
   const [logScale, setLogScale] = useState(true)
   const [resetKey, setResetKey] = useState(0)
+  const [originKey, setOriginKey] = useState(0)
 
   const rangesRef = useRef(new Map<string, TimeRange>())
   const pendingSaveRef = useRef<{ chart: ChartRef; range: TimeRange } | null>(null)
@@ -877,6 +878,14 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         </button>
         <button
           type="button"
+          onClick={() => setOriginKey((k) => k + 1)}
+          disabled={candles.length === 0}
+          title="Zoom in on the very first candle, centred in the chart"
+        >
+          Origination
+        </button>
+        <button
+          type="button"
           onClick={onToggleTheme}
           title="Toggle dark mode"
         >
@@ -965,6 +974,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         theme={theme}
         logScale={logScale}
         resetKey={resetKey}
+        originKey={originKey}
         priceFactor={zeroFactor ?? 1}
       >
         {inspected && (

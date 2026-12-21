@@ -3,6 +3,7 @@ from app.models.fib_level import FibLevel
 from app.models.pattern import PatternExample, PatternSettings
 from app.models.saved_shoe import SavedShoe
 from app.models.saved_view import PanelDefault, SavedView
+from app.models.shape_run import SavedShapeRun
 from app.models.shoe_ticker import ShoeTicker
 from app.models.symbol import Symbol
 
@@ -13,6 +14,7 @@ __all__ = [
     "PanelDefault",
     "PatternExample",
     "PatternSettings",
+    "SavedShapeRun",
     "SavedShoe",
     "SavedView",
     "ShoeTicker",

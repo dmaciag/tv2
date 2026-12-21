@@ -8,6 +8,8 @@ import { Modal } from './components/Modal'
 import { NavMenu, type PageId } from './components/NavMenu'
 import { PatternConfigModal } from './components/PatternConfigModal'
 import { SavedViewsGrid } from './components/SavedViewsGrid'
+import { ShapeRecognitionPage } from './components/ShapeRecognitionPage'
+import { ShapesPage } from './components/ShapesPage'
 import { ShoesPage } from './components/ShoesPage'
 import { applyTheme, initialTheme, saveTheme, type Theme } from './types/theme'
 import './App.css'
@@ -131,7 +133,7 @@ function App() {
   return (
     <main>
       <NavMenu current={page} onChange={setPage} />
-      {/* Both pages stay in place, so charts keep their position and a scan its results. */}
+      {/* The pages stay in place, so charts keep their position and a scan its results. */}
       <div className="pages">
         <div className={`page ${page === 'charts' ? '' : 'hidden'}`}>
           <div className="workspace">
@@ -178,6 +180,12 @@ function App() {
         </div>
         <div className={`page ${page === 'shoes' ? '' : 'hidden'}`}>
           <ShoesPage theme={theme} patternSettingsVersion={patternSettingsVersion} />
+        </div>
+        <div className={`page ${page === 'shapes' ? '' : 'hidden'}`}>
+          <ShapesPage theme={theme} />
+        </div>
+        <div className={`page ${page === 'shape-recognition' ? '' : 'hidden'}`}>
+          <ShapeRecognitionPage theme={theme} />
         </div>
       </div>
       {configuringFib && (

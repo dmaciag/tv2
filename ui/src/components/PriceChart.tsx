@@ -18,8 +18,9 @@ import {
 import type { ChartRef, TimeRange } from '../api/chartStateApi'
 import type { FibLevel } from '../api/fibApi'
 import { INTRADAY_TIMEFRAMES, type Candle, type IndicatorResult } from '../types/candle'
+import { futureTimes } from '../types/futureTimes'
 import { indexAtTime, timeAtIndex } from '../types/viewport'
-import { BoxesPrimitive, type PriceBox } from './boxesPrimitive'
+import { BoxesPrimitive, type PaneArrow, type PriceBox } from './boxesPrimitive'
 import { attachFibEditing, FibPrimitive, type ChartPoint } from './fibPrimitive'
 import { publishCrosshairTime, subscribeCrosshairTime } from './crosshairSync'
 
@@ -27,7 +28,6 @@ const UP = '#26a69a'
 const DOWN = '#ef5350'
 
 const LINE_COLORS: Record<string, string> = {
-  'adx.adx': '#ffffff',
   'adx.plus_di': UP,
   'adx.minus_di': DOWN,
   'macd.macd': '#2962ff',
@@ -36,6 +36,7 @@ const LINE_COLORS: Record<string, string> = {
 const FALLBACK_COLOR = '#b2b5be'
 
 const ADX_LINE = 'adx.adx'
+const MACD_LINE = 'macd.macd'
 
 const REFERENCE_LEVELS: Record<string, number[]> = {
   macd: [0],
@@ -48,8 +49,9 @@ const PANE_ORDER = ['macd', 'adx']
 const paneRank = (id: string) => (PANE_ORDER.indexOf(id) + 1 || PANE_ORDER.length + 1)
 
 const themes = {
-  dark: { background: '#131722', text: '#d1d4dc', grid: '#2a2e39', border: '#363a45' },
-  light: { background: '#ffffff', text: '#191919', grid: '#f0f3fa', border: '#d6dcde' },
+  // The ADX line takes the text color: white on dark, and it would be invisible on light.
+  dark: { background: '#131722', text: '#d1d4dc', grid: '#2a2e39', border: '#363a45', adx: '#ffffff' },
+  light: { background: '#ffffff', text: '#191919', grid: '#f0f3fa', border: '#d6dcde', adx: '#191919' },
 }
 
 export type ChartTheme = keyof typeof themes
@@ -212,6 +214,8 @@ interface Props {
   theme: ChartTheme
   logScale: boolean
   resetKey: number
+  /** Goes up to centre the first bar in the price pane. */
+  originKey?: number
   intraday?: boolean
   changeBand?: ChangeBand | null
   onPickTime?: (time: number) => void
@@ -221,6 +225,9 @@ interface Props {
   /** Boxes over the ADX pane. A click on one gives its id, and a click elsewhere on that pane null. */
   adxBoxes?: PriceBox[]
   onSelectAdxBox?: (id: string | null) => void
+  /** Boxes and arrows over the MACD pane. */
+  macdBoxes?: PriceBox[]
+  macdArrows?: PaneArrow[]
   /** Height of each indicator pane relative to the price pane's 3. */
   indicatorStretch?: number
   /** What the prices have been multiplied by; the price axis refits when it changes. */
@@ -244,10 +251,26 @@ interface Props {
 }
 
 const NO_BOXES: PriceBox[] = []
+const NO_ARROWS: PaneArrow[] = []
 const NO_POINTS: ChartPoint[] = []
 const NO_LEVELS: FibLevel[] = []
 
 const MAGNET_PX = 6
+
+/** Empty time slots kept after the last bar, so there are dates to scroll and point into. */
+const FUTURE_BARS = 500
+/** Empty bars left to the right when fitting; the same as the time scale's rightOffset. */
+const RIGHT_OFFSET = 5
+
+/** Fit all the bars. Not fitContent(), which would fit the empty future slots too. */
+function fitBars(chart: IChartApi, count: number) {
+  if (count) chart.timeScale().setVisibleLogicalRange({ from: 0, to: count - 1 + RIGHT_OFFSET })
+}
+
+/** Bars shown each side of the first one by Origination: about three months of trading days. */
+const ORIGIN_BARS = 63
+/** How far from the middle of the price pane those bars may reach, as a share of its height. */
+const ORIGIN_REACH = 0.4
 
 /**
  * The bar under the crosshair (found by time, as the crosshair finds it), snapped to the highest high or
@@ -271,6 +294,8 @@ export function PriceChart({
   boxes = NO_BOXES,
   adxBoxes = NO_BOXES,
   onSelectAdxBox,
+  macdBoxes = NO_BOXES,
+  macdArrows = NO_ARROWS,
   indicatorStretch = 1,
   priceFactor = 1,
   joinTime = null,
@@ -289,6 +314,7 @@ export function PriceChart({
   theme,
   logScale,
   resetKey,
+  originKey = 0,
   intraday = false,
   changeBand = null,
   onPickTime,
@@ -300,6 +326,7 @@ export function PriceChart({
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
   const volumeSeriesRef = useRef<ISeriesApi<'Histogram'> | null>(null)
   const lineSeriesRef = useRef(new Map<string, ISeriesApi<'Line'>>())
+  const futureSeriesRef = useRef<ISeriesApi<'Line'> | null>(null)
   const shownChartRef = useRef<ChartRef | null>(null)
   const onRangeChangeRef = useRef(onVisibleRangeChange)
 
@@ -337,6 +364,7 @@ export function PriceChart({
   const priceHeldRef = useRef<{ manual: boolean } | null>(null)
   const boxesPrimitiveRef = useRef<BoxesPrimitive | null>(null)
   const adxBoxesRef = useRef<BoxesPrimitive | null>(null)
+  const macdBoxesRef = useRef<BoxesPrimitive | null>(null)
   const onSelectAdxBoxRef = useRef(onSelectAdxBox)
 
   useEffect(() => {
@@ -383,7 +411,7 @@ export function PriceChart({
       crosshair: { mode: CrosshairMode.Normal, vertLine: { style: LineStyle.Dotted } },
       handleScale: { axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: true },
       timeScale: {
-        rightOffset: 5,
+        rightOffset: RIGHT_OFFSET,
         rightBarStaysOnScroll: true,
         timeVisible: false,
         lockVisibleTimeRangeOnResize: true,
@@ -400,6 +428,7 @@ export function PriceChart({
     boxesPrimitiveRef.current = new BoxesPrimitive()
     candleSeriesRef.current.attachPrimitive(boxesPrimitiveRef.current)
     adxBoxesRef.current = new BoxesPrimitive()
+    macdBoxesRef.current = new BoxesPrimitive()
     fibPrimitiveRef.current = new FibPrimitive()
     candleSeriesRef.current.attachPrimitive(fibPrimitiveRef.current)
     volumeSeriesRef.current = chart.addSeries(HistogramSeries, {
@@ -410,6 +439,13 @@ export function PriceChart({
     })
     chart.priceScale('').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } })
     chart.priceScale('right').applyOptions({ scaleMargins: { top: 0.1, bottom: 0.25 } })
+    // Holds only times, no values, so it draws nothing.
+    futureSeriesRef.current = chart.addSeries(LineSeries, {
+      priceScaleId: '',
+      lastValueVisible: false,
+      priceLineVisible: false,
+      crosshairMarkerVisible: false,
+    })
     chartRef.current = chart
 
     const releaseManuallyScaled = () => {
@@ -555,10 +591,12 @@ export function PriceChart({
     container.addEventListener('pointerup', pickClick)
 
     chart.timeScale().subscribeVisibleTimeRangeChange((range) => {
-      if (range && shownChartRef.current) {
+      // What is saved and passed on ends at the last bar, not out in the empty slots.
+      const last = candlesRef.current.at(-1)
+      if (range && shownChartRef.current && last && (range.from as number) < last.time) {
         onRangeChangeRef.current(shownChartRef.current, {
           from: range.from as number,
-          to: range.to as number,
+          to: Math.min(range.to as number, last.time),
         })
       }
     })
@@ -570,7 +608,9 @@ export function PriceChart({
     })
 
     chart.subscribeCrosshairMove((param) => {
-      crosshairTime = param.time === undefined ? null : (param.time as number)
+      // Past the last bar there is a date on the axis but no bar to hover or pick.
+      const last = candlesRef.current.at(-1)
+      crosshairTime = param.time === undefined || !last || (param.time as number) > last.time ? null : (param.time as number)
       const hoverPoint = onHoverPointRef.current
       if (hoverPoint) {
         hoverPoint(
@@ -662,6 +702,9 @@ export function PriceChart({
         close: c.close,
       })),
     )
+    futureSeriesRef.current?.setData(
+      futureTimes(candles, FUTURE_BARS).map((time) => ({ time: time as UTCTimestamp })),
+    )
     volumeSeriesRef.current?.setData(
       candles.map((c) => ({
         time: c.time as UTCTimestamp,
@@ -698,6 +741,11 @@ export function PriceChart({
   useEffect(() => {
     adxBoxesRef.current?.setBoxes(adxBoxes)
   }, [adxBoxes])
+
+  useEffect(() => {
+    macdBoxesRef.current?.setBoxes(macdBoxes)
+    macdBoxesRef.current?.setArrows(macdArrows)
+  }, [macdBoxes, macdArrows])
 
   useEffect(() => {
     changeBandRef.current = changeBand
@@ -799,7 +847,9 @@ export function PriceChart({
         showingSynced = false
         showHorzLine(true)
       }
-      publishCrosshairTime(crosshairSyncId, param.time === undefined ? null : (param.time as number))
+      const last = candlesRef.current.at(-1)
+      const time = param.time as number | undefined
+      publishCrosshairTime(crosshairSyncId, time === undefined || !last || time > last.time ? null : time)
     }
     const onLeave = () => publishCrosshairTime(crosshairSyncId, null)
 
@@ -865,6 +915,7 @@ export function PriceChart({
             }
           }
           if (key === ADX_LINE && adxBoxesRef.current) series.attachPrimitive(adxBoxesRef.current)
+          if (key === MACD_LINE && macdBoxesRef.current) series.attachPrimitive(macdBoxesRef.current)
           lineSeries.set(key, series)
         }
         series.setData(line.values.map((p) => ({ time: p.time as UTCTimestamp, value: p.value })))
@@ -882,6 +933,10 @@ export function PriceChart({
       if (i > 0) pane.priceScale('right').applyOptions({ mode: PriceScaleMode.Normal })
     })
   }, [indicators, indicatorStretch])
+
+  useEffect(() => {
+    lineSeriesRef.current.get(ADX_LINE)?.applyOptions({ color: themes[theme].adx })
+  }, [indicators, theme])
 
   useEffect(() => {
     const timeScale = chartRef.current?.timeScale()
@@ -915,7 +970,7 @@ export function PriceChart({
           to: view.range.to as UTCTimestamp,
         })
       } else {
-        timeScale?.fitContent()
+        if (chart) fitBars(chart, bars.length)
       }
     }
     if (!timeScale || timeScale.width() > 0) {
@@ -978,8 +1033,42 @@ export function PriceChart({
     if (resetKey === 0) return
     releasePrices(false)
     chartRef.current?.priceScale('right').applyOptions({ autoScale: true })
-    chartRef.current?.timeScale().fitContent()
+    if (chartRef.current) fitBars(chartRef.current, candlesRef.current.length)
   }, [resetKey, releasePrices])
+
+  // Zoom in on the first bar, with it in the middle of the price pane.
+  useEffect(() => {
+    const chart = chartRef.current
+    const series = candleSeriesRef.current
+    const first = candlesRef.current[0]
+    if (originKey === 0 || !chart || !series || !first) return
+    // The first bar is at logical index 0.
+    chart.timeScale().setVisibleLogicalRange({ from: -ORIGIN_BARS, to: ORIGIN_BARS })
+
+    const scale = chart.priceScale('right', 0)
+    const { mode, scaleMargins } = scale.options()
+    const near = candlesRef.current.slice(0, ORIGIN_BARS + 1)
+    const log = mode === PriceScaleMode.Logarithmic && near.every((c) => c.low > 0)
+    const to = log ? Math.log : (price: number) => price
+    const back = log ? Math.exp : (value: number) => value
+    const centre = (to(first.high) + to(first.low)) / 2
+    const reach = Math.max(...near.map((c) => Math.max(to(c.high) - centre, centre - to(c.low))))
+    // The margins are uneven, so the pane's middle is not the middle of the price range.
+    const top = scaleMargins?.top ?? 0
+    const bottom = scaleMargins?.bottom ?? 0
+    const middle = (0.5 - top) / (1 - top - bottom)
+    // Flat bars have no reach to fit, so they get a span of their own.
+    const span = (reach * (1 - top - bottom)) / ORIGIN_REACH || Math.abs(centre) * 0.1 || 1
+    const max = centre + middle * span
+    const priceRange = { minValue: back(max - span), maxValue: back(max) }
+
+    // Auto would pull the prices straight back to fitting the bars.
+    prevAutoPanesRef.current = { ...prevAutoPanesRef.current, [PRICE_PANE_ID]: false }
+    setAutoPanes((prev) => ({ ...prev, [PRICE_PANE_ID]: false }))
+    series.applyOptions({ autoscaleInfoProvider: () => ({ priceRange }) })
+    scale.setAutoScale(true)
+    priceHeldRef.current = { manual: true }
+  }, [originKey])
 
   return (
     <div

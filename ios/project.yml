@@ -1,0 +1,42 @@
+# XcodeGen spec: `brew install xcodegen && xcodegen generate` makes TV2.xcodeproj (not committed).
+# Everything real lives in the Swift package (Package.swift); the app target only adds @main and the Info.plist.
+name: TV2
+options:
+  bundleIdPrefix: com.dmac
+  deploymentTarget:
+    iOS: "17.0"
+packages:
+  TV2:
+    path: .
+targets:
+  TV2:
+    type: application
+    platform: iOS
+    sources: [App]
+    dependencies:
+      - package: TV2
+        product: TV2App
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: TV2
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        # The API runs over plain http on your Mac (localhost or a LAN address).
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: Connects to the TV2 API running on your Mac.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dmac.tv2
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        GENERATE_INFOPLIST_FILE: NO

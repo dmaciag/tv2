@@ -1,0 +1,5 @@
+{
+  "range": { "first_bottom": 64, "turn_share": 0.05, "min_turn": 3 },
+  "timeframe": { "bar_factor": 1.6 },
+  "score": { "rough_power": 0.6 }
+}

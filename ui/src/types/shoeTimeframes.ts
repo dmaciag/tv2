@@ -47,6 +47,6 @@ export const CHART_OPTIONS: ChartOption[] = [
   ...[1, 2, 3].map(hours),
   { value: '4h', label: '4H', source: '4h', interval: '4h' },
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(days),
-  ...[1, 2].map(weeks),
+  ...[1, 2, 3, 4, 5].map(weeks),
   ...[1, 2, 3].map(months),
 ]

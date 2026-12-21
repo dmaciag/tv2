@@ -1,0 +1,14 @@
+{
+  "macd_below_zero": false,
+  "examples": [
+    {
+      "ratio": "TSLA/CHGG",
+      "timeframe": "3wk",
+      "granular": "1wk",
+      "historical": true,
+      "from": "2013-11-11",
+      "to": "2019-08-12"
+    }
+  ],
+  "children": {}
+}

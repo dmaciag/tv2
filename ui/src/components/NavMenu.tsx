@@ -3,6 +3,8 @@ import './NavMenu.css'
 const PAGES = [
   { id: 'charts', label: 'Charts' },
   { id: 'shoes', label: 'Shoes' },
+  { id: 'shapes', label: 'Shapes' },
+  { id: 'shape-recognition', label: 'Recog\u00ADnize' },
 ] as const
 
 export type PageId = (typeof PAGES)[number]['id']

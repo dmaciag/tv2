@@ -1,10 +1,8 @@
 import type { ShoeTimeframe } from '../types/pattern'
-import { HttpError, request } from './request'
+import { readSteps } from './readSteps'
+import { request } from './request'
 
 const BASE_URL = '/api/shoe-scan'
-
-/** A long run sends many small steps; the page is updated with them together, this often. */
-const UPDATE_MS = 250
 
 /** One ratio on one timeframe. Times are Unix seconds. */
 export interface ShoeRow {
@@ -56,28 +54,6 @@ export const shoeScanApi = {
       method: 'POST',
       signal,
     })
-    if (!res.ok || !res.body) throw new HttpError(res.status, `Request failed (${res.status})`)
-    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
-    let rest = ''
-    let last: ShoeScanStep | undefined
-    let waiting: ShoeScanStep[] = []
-    let updated = 0
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      const lines = (rest + value).split('\n')
-      rest = lines.pop()!
-      if (!lines.length) continue
-      const steps = lines.map((line) => JSON.parse(line) as ShoeScanStep)
-      last = steps[steps.length - 1]
-      waiting.push(...steps)
-      if (Date.now() - updated < UPDATE_MS) continue
-      onSteps(waiting)
-      waiting = []
-      updated = Date.now()
-    }
-    if (waiting.length) onSteps(waiting)
-    // The status was sent before the work began, so a failure part way shows only as missing steps.
-    if (!last || last.done < last.total) throw new Error('The scan stopped before it finished')
+    await readSteps(res, onSteps)
   },
 }

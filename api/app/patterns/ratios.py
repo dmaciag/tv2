@@ -27,13 +27,25 @@ TIMEFRAMES: tuple[Timeframe, ...] = get_args(Timeframe)  # the only ones searche
 POWERS = {1: "", 2: "^0.5", 3: "^0.33"}
 
 
-def ratios(tickers: list[str]) -> Iterator[str]:
-    """Every ticker over every basket of one to three of the others, smallest baskets first."""
-    for size in POWERS:
+def ratios(tickers: list[str], largest: int = max(POWERS)) -> Iterator[str]:
+    """Every ticker over every basket of one to `largest` of the others, smallest baskets first."""
+    for size in range(1, largest + 1):
         for top in tickers:
             for bottom in combinations([t for t in tickers if t != top], size):
                 basket = "*".join(t + POWERS[size] for t in bottom)
                 yield f"{top}/{basket}" if size == 1 else f"{top}/({basket})"
+
+
+def composite_ratios(numerators: list[str], denominators: list[str], largest: int) -> Iterator[str]:
+    """One numerator, itself a basket if several tickers, over every basket of the denominators it is not made of."""
+    size = len(numerators)
+    top = "*".join(t + POWERS[size] for t in numerators)
+    top = top if size == 1 else f"({top})"
+    others = [t for t in denominators if t not in numerators]
+    for size in range(1, largest + 1):
+        for bottom in combinations(others, size):
+            basket = "*".join(t + POWERS[size] for t in bottom)
+            yield f"{top}/{basket}" if size == 1 else f"{top}/({basket})"
 
 
 def shoe_lines(bars: pd.DataFrame) -> pd.DataFrame:

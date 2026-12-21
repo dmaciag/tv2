@@ -1,0 +1,45 @@
+{
+  "macd_below_zero": true,
+  "examples": [
+    {
+      "ratio": "XRP-USD/(TTD^0.33*TSLA^0.33*AAOI^0.34)",
+      "timeframe": "1d",
+      "from": "2016-12-11",
+      "to": "2017-03-02",
+      "splits": {
+        "price": [
+          "2017-02-08"
+        ],
+        "macd": [
+          "2017-01-27"
+        ]
+      },
+      "historical": true
+    },
+    {
+      "ratio": "TTD/(TSLA^0.5*NVDA^0.5)",
+      "timeframe": "3wk",
+      "from": "2021-11-29",
+      "to": "2026-09-28",
+      "splits": {
+        "price": [
+          "2024-09-23"
+        ],
+        "macd": [
+          "2024-01-15"
+        ]
+      },
+      "historical": false
+    }
+  ],
+  "children": {
+    "price": [
+      "High side",
+      "Low side"
+    ],
+    "macd": [
+      "First mountain",
+      "Second mountain"
+    ]
+  }
+}
