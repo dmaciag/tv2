@@ -1,0 +1,152 @@
+.ratio-pair {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(1240px, 94vw);
+  text-align: left;
+  font-size: 13px;
+}
+
+.ratio-pair header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pair-scores,
+.pair-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+.pair-scores strong {
+  color: var(--text-h);
+}
+
+.pair-pass,
+.pair-fail {
+  padding: 0 6px;
+  border-radius: 4px;
+  font-weight: 700;
+}
+
+.pair-pass {
+  background: color-mix(in srgb, #26a69a 30%, transparent);
+}
+
+.pair-fail {
+  background: color-mix(in srgb, #ef5350 25%, transparent);
+}
+
+.pair-legend {
+  font-weight: 600;
+}
+
+.pair-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.pair-sides h4 {
+  margin: 0 0 4px;
+  color: var(--text);
+  font-weight: 500;
+}
+
+.pair-side {
+  margin: 0;
+}
+
+.pair-side figcaption {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 4px;
+}
+
+.pair-side figcaption strong {
+  color: var(--text-h);
+  font-size: 15px;
+}
+
+.pair-tf {
+  color: var(--text-h);
+  font-weight: 700;
+}
+
+.pair-side svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.pair-frame {
+  fill: none;
+  stroke: var(--border);
+}
+
+.pair-price {
+  fill: none;
+  stroke: var(--text-h);
+  stroke-width: 1.3;
+}
+
+.pair-macd {
+  fill: none;
+  stroke-width: 1.6;
+}
+
+.pair-zero {
+  stroke: var(--text);
+  stroke-dasharray: 3 3;
+  opacity: 0.6;
+}
+
+.pair-axis {
+  fill: var(--text);
+  font-size: 10px;
+}
+
+.pair-window {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pair-dot {
+  stroke: var(--bg);
+  stroke-width: 1.2;
+}
+
+.pair-low,
+.pair-marker {
+  fill: var(--text-h);
+  stroke: var(--bg);
+  stroke-width: 1;
+}
+
+.pair-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 6px 0 0;
+}
+
+.pair-facts div {
+  display: flex;
+  gap: 6px;
+}
+
+.pair-facts dt {
+  color: var(--text);
+}
+
+.pair-facts dd {
+  margin: 0;
+  color: var(--text-h);
+}
+
+.pair-reason {
+  margin: 6px 0 0;
+}

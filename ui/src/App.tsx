@@ -8,7 +8,7 @@ import { Modal } from './components/Modal'
 import { NavMenu, type PageId } from './components/NavMenu'
 import { PatternConfigModal } from './components/PatternConfigModal'
 import { SavedViewsGrid } from './components/SavedViewsGrid'
-import { ShapeRecognitionPage } from './components/ShapeRecognitionPage'
+import { RatioMatchPage } from './components/RatioMatchPage'
 import { ShapesPage } from './components/ShapesPage'
 import { ShoesPage } from './components/ShoesPage'
 import { applyTheme, initialTheme, saveTheme, type Theme } from './types/theme'
@@ -185,7 +185,7 @@ function App() {
           <ShapesPage theme={theme} />
         </div>
         <div className={`page ${page === 'shape-recognition' ? '' : 'hidden'}`}>
-          <ShapeRecognitionPage theme={theme} />
+          <RatioMatchPage theme={theme} />
         </div>
       </div>
       {configuringFib && (

@@ -1,0 +1,395 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  AllCommunityModule,
+  colorSchemeDarkBlue,
+  ModuleRegistry,
+  themeQuartz,
+  type ColDef,
+  type ICellRendererParams,
+} from 'ag-grid-community'
+import { AgGridReact } from 'ag-grid-react'
+import {
+  ratioMatchApi,
+  type RatioMatchError,
+  type RatioMatchOptions,
+  type RatioMatchRow,
+  type RatioMatchStep,
+  type RatioMatchStock,
+} from '../api/ratioMatchApi'
+import type { Theme } from '../types/theme'
+import { RatioPairModal } from './RatioPairModal'
+import './ShapeRecognitionPage.css'
+import './RatioMatchPage.css'
+
+ModuleRegistry.registerModules([AllCommunityModule])
+
+const DEFAULT_COLUMN: ColDef = { sortable: true, filter: true, resizable: true }
+const NO_ROWS: RatioMatchRow[] = []
+
+const formatDay = (seconds: number) =>
+  new Date(seconds * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })
+const error4 = (p: { value?: number | null }) => (p.value == null ? '' : p.value.toFixed(4))
+const r3 = (p: { value?: number | null }) => (p.value == null ? '' : p.value.toFixed(3))
+const weeks = (p: { value?: number | null }) => (p.value == null ? '' : `${p.value}W`)
+
+/** Ratios of one ticker over one or two others (that it is not), for each ticker given. */
+const baskets = (others: number) => others + (others * (others - 1)) / 2
+
+interface Run {
+  running: boolean
+  done: number
+  total: number
+  found: number
+  references: number | null
+  skipped: number
+  errors: RatioMatchError[]
+  failure: string | null
+}
+
+const NOT_RUN: Run = { running: false, done: 0, total: 0, found: 0, references: null, skipped: 0, errors: [], failure: null }
+
+function toggle(set: Set<string>, ticker: string) {
+  const next = new Set(set)
+  if (next.has(ticker)) next.delete(ticker)
+  else next.add(ticker)
+  return next
+}
+
+interface PickerProps {
+  label: string
+  stocks: RatioMatchStock[]
+  picked: Set<string>
+  disabled: boolean
+  onChange: (picked: Set<string>) => void
+}
+
+/** Checkboxes with a Select all, as the denominators have always been. */
+function Picker({ label, stocks, picked, disabled, onChange }: PickerProps) {
+  const all = stocks.length > 0 && stocks.every((s) => picked.has(s.ticker))
+  return (
+    <div className="recognition-stocks" role="group" aria-label={label}>
+      <span className="recognition-label">{label}</span>
+      <label>
+        <input
+          type="checkbox"
+          checked={all}
+          disabled={disabled || !stocks.length}
+          onChange={() => onChange(all ? new Set() : new Set(stocks.map((s) => s.ticker)))}
+        />
+        Select all
+      </label>
+      {stocks.map((s) => (
+        <label key={s.ticker}>
+          <input
+            type="checkbox"
+            checked={picked.has(s.ticker)}
+            disabled={disabled}
+            onChange={() => onChange(toggle(picked, s.ticker))}
+          />
+          {s.label}
+        </label>
+      ))}
+    </div>
+  )
+}
+
+interface Props {
+  theme: Theme
+}
+
+/**
+ * Left, the historical tickers: every ratio of one of them over one or two of the others is a reference, if it formed
+ * a direction and then reversed it. Right, the current ratios: each numerator over one or two denominators. Each
+ * current ratio is compared with each reference over its full history, on every pair of 1 to 8 week bars.
+ */
+export function RatioMatchPage({ theme }: Props) {
+  const [options, setOptions] = useState<RatioMatchOptions | null>(null)
+  const [optionsError, setOptionsError] = useState<string | null>(null)
+  const [historical, setHistorical] = useState<Set<string>>(new Set()) // none, to start
+  const [numerators, setNumerators] = useState<Set<string>>(new Set())
+  const [denominators, setDenominators] = useState<Set<string>>(new Set())
+  const [run, setRun] = useState<Run>(NOT_RUN)
+  const [open, setOpen] = useState<RatioMatchRow | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+  // Rows are added to the grid directly: there can be too many to hand it the whole list on every update.
+  const gridRef = useRef<AgGridReact<RatioMatchRow>>(null)
+
+  useEffect(() => {
+    ratioMatchApi
+      .options()
+      .then((o) => {
+        setOptions(o)
+        setDenominators(new Set(o.denominators.map((s) => s.ticker))) // all of them, to start
+      })
+      .catch((err: Error) => setOptionsError(err.message))
+    return () => abortRef.current?.abort()
+  }, [])
+
+  const referenceCount = historical.size >= 2 ? historical.size * baskets(historical.size - 1) : 0
+  const currentCount = [...numerators].reduce(
+    (sum, n) => sum + baskets(denominators.size - (denominators.has(n) ? 1 : 0)),
+    0,
+  )
+
+  function addSteps(steps: RatioMatchStep[]) {
+    const rows = steps.flatMap((s) => s.rows)
+    const errors = steps.flatMap((s) => s.errors)
+    const last = steps[steps.length - 1]
+    const references = steps.map((s) => s.references).filter((r) => r != null).at(-1)
+    if (rows.length) gridRef.current?.api.applyTransaction({ add: rows })
+    setRun((r) => ({
+      ...r,
+      done: last.done,
+      total: last.total,
+      skipped: last.skipped,
+      references: references ?? r.references,
+      found: r.found + rows.length,
+      errors: errors.length ? [...r.errors, ...errors] : r.errors,
+    }))
+  }
+
+  function start() {
+    const abort = new AbortController()
+    abortRef.current = abort
+    setRun({ ...NOT_RUN, running: true })
+    gridRef.current?.api.setGridOption('rowData', [])
+    ratioMatchApi
+      .run({ historical: [...historical], numerators: [...numerators], denominators: [...denominators] }, abort.signal, addSteps)
+      .then(() => setRun((r) => ({ ...r, running: false })))
+      .catch((err: Error) =>
+        setRun((r) => ({ ...r, running: false, failure: abort.signal.aborted ? 'Stopped' : err.message })),
+      )
+  }
+
+  const columnDefs = useMemo<ColDef<RatioMatchRow>[]>(
+    () => [
+      {
+        headerName: 'Historical',
+        children: [
+          { field: 'reference', headerName: 'Ratio', minWidth: 190, flex: 1.6, pinned: 'left' },
+          { field: 'reference_tf', headerName: 'TF', width: 70, valueFormatter: weeks },
+        ],
+      },
+      {
+        headerName: 'Current',
+        children: [
+          { field: 'target', headerName: 'Ratio', minWidth: 210, flex: 1.8, pinned: 'left' },
+          { field: 'target_tf', headerName: 'TF', width: 70, valueFormatter: weeks },
+        ],
+      },
+      { field: 'direction', headerName: 'Direction', width: 100, headerTooltip: 'Of the current ratio’s dominant leg' },
+      {
+        field: 'mean_error',
+        headerName: 'E',
+        width: 95,
+        sort: 'asc',
+        valueFormatter: error4,
+        headerTooltip: 'Mean of the four errors. A distance, not a percentage: lower is closer',
+      },
+      {
+        headerName: 'Errors',
+        children: [
+          { field: 'price_error', headerName: 'Price', width: 90, valueFormatter: error4 },
+          { field: 'macd_error', headerName: 'MACD', width: 90, valueFormatter: error4 },
+          { field: 'level_error', headerName: 'Level', width: 90, valueFormatter: error4 },
+          { field: 'timing_error', headerName: 'Timing', width: 90, valueFormatter: error4 },
+        ],
+      },
+      { field: 'price_r', headerName: 'Price r', width: 90, valueFormatter: r3 },
+      { field: 'macd_r', headerName: 'MACD r', width: 90, valueFormatter: r3 },
+      {
+        field: 'price_pass',
+        headerName: 'Price gate',
+        width: 105,
+        cellDataType: 'boolean',
+        headerTooltip: 'Price error at most 0.12 and price r at least 0.90, at these bar sizes',
+      },
+      {
+        colId: 'strict_match',
+        headerName: 'Strict',
+        width: 115,
+        cellDataType: 'text',
+        valueGetter: (p) => (p.data ? (p.data.strict_match ? 'MATCH' : 'NO_MATCH') : ''),
+        headerTooltip: 'Some pair of bar sizes passes the price gate with complete MACD sequences on both sides',
+      },
+      {
+        field: 'complete_pairs',
+        headerName: 'Complete',
+        width: 100,
+        valueFormatter: (p) => (p.value == null ? '' : `${p.value} of 64`),
+        headerTooltip: 'Pairs of bar sizes with complete MACD sequences and crossovers on both sides',
+      },
+      {
+        field: 'end_mean_error',
+        headerName: 'End aligned',
+        width: 150,
+        headerTooltip: 'The winner when bars are grouped back from the last week instead',
+        valueFormatter: (p) =>
+          !p.data || p.data.end_mean_error == null
+            ? ''
+            : `${p.data.end_target_tf}W / ${p.data.end_reference_tf}W · ${p.data.end_mean_error.toFixed(4)}`,
+      },
+      { field: 'winner_changes', headerName: 'Winner changes', width: 130, cellDataType: 'boolean' },
+      {
+        field: 'pivot',
+        headerName: 'Historical turn',
+        width: 140,
+        valueFormatter: (p) => (p.value == null ? '' : formatDay(p.value)),
+      },
+      {
+        field: 'reversal',
+        headerName: 'Then',
+        width: 100,
+        headerTooltip: 'The historical ratio’s last close against its turn',
+        valueFormatter: (p) => (p.value == null ? '' : `${p.value >= 1 ? p.value.toFixed(0) : p.value.toPrecision(2)}×`),
+      },
+      {
+        headerName: 'MACD low → price low',
+        colId: 'lead',
+        width: 170,
+        valueGetter: (p) => (p.data ? `${p.data.reference_lead} / ${p.data.target_lead} bars` : ''),
+        headerTooltip: 'Historical / current',
+      },
+      {
+        headerName: '',
+        colId: 'open',
+        sortable: false,
+        filter: false,
+        resizable: false,
+        width: 90,
+        pinned: 'right',
+        cellRenderer: (p: ICellRendererParams<RatioMatchRow>) =>
+          p.data && (
+            <button type="button" className="shape-button" onClick={() => setOpen(p.data!)}>
+              Open
+            </button>
+          ),
+      },
+    ],
+    [],
+  )
+
+  const gridTheme = useMemo(() => (theme === 'dark' ? themeQuartz.withPart(colorSchemeDarkBlue) : themeQuartz), [theme])
+  const progress = run.total ? Math.floor((run.done / run.total) * 1000) / 10 : 0
+  const ready = historical.size >= 2 && currentCount > 0
+
+  return (
+    <div className="shape-recognition ratio-match">
+      <div className="ratio-filters">
+        <section className="ratio-historical" aria-label="Historical">
+          <span className="recognition-label">Historical</span>
+          <div className="ratio-boxes">
+            {options?.historical.map((s) => (
+              <button
+                key={s.ticker}
+                type="button"
+                className="ratio-box"
+                aria-pressed={historical.has(s.ticker)}
+                disabled={run.running}
+                onClick={() => setHistorical((h) => toggle(h, s.ticker))}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+          <span className="ratio-hint">
+            {historical.size < 2
+              ? 'Pick at least two'
+              : `${referenceCount} historical ratios: each over one or two of the others`}
+          </span>
+        </section>
+        <section className="ratio-current" aria-label="Current">
+          <Picker
+            label="Numerators"
+            stocks={options?.numerators ?? []}
+            picked={numerators}
+            disabled={run.running}
+            onChange={setNumerators}
+          />
+          <Picker
+            label="Denominators"
+            stocks={options?.denominators ?? []}
+            picked={denominators}
+            disabled={run.running}
+            onChange={setDenominators}
+          />
+        </section>
+      </div>
+
+      <div className="recognition-actions">
+        <button
+          type="button"
+          className="recognition-run"
+          onClick={run.running ? () => abortRef.current?.abort() : start}
+          disabled={!run.running && !ready}
+        >
+          {run.running ? 'Stop' : 'Run'}
+        </button>
+        <span className="recognition-for">
+          Running for: {referenceCount} historical × {currentCount.toLocaleString()} current ratios · bars of 1 to 8
+          weeks on each side
+        </span>
+        {run.total > 0 && (
+          <span>
+            {run.references != null && `${run.references} historical ratios reversed · `}
+            {run.found.toLocaleString()} found · {run.skipped.toLocaleString()} current ratios without a comparison
+          </span>
+        )}
+      </div>
+
+      {run.running && (
+        <div className="recognition-progress">
+          <div
+            className="recognition-progress-track"
+            role="progressbar"
+            aria-label="Run progress"
+            aria-valuenow={progress}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div style={{ width: `${progress}%` }} />
+          </div>
+          <strong>{progress.toFixed(1)}%</strong>
+          <span>
+            {run.done.toLocaleString()} of {run.total.toLocaleString()}
+          </span>
+        </div>
+      )}
+      {optionsError && (
+        <p className="recognition-error" role="alert">
+          Could not load the stocks: {optionsError}
+        </p>
+      )}
+      {run.failure && (
+        <p className="recognition-error" role="alert">
+          {run.failure}
+        </p>
+      )}
+      {run.errors.length > 0 && (
+        <details className="recognition-error">
+          <summary>{run.errors.length.toLocaleString()} notes: tickers and historical ratios left out</summary>
+          {run.errors.slice(0, 200).map((e, k) => (
+            <div key={k}>
+              {e.name}: {e.message}
+            </div>
+          ))}
+        </details>
+      )}
+
+      <div className="recognition-grid">
+        <AgGridReact<RatioMatchRow>
+          ref={gridRef}
+          theme={gridTheme}
+          rowData={NO_ROWS}
+          columnDefs={columnDefs}
+          getRowId={(p) => `${p.data.target}|${p.data.reference}`}
+          defaultColDef={DEFAULT_COLUMN}
+          onRowDoubleClicked={(e) => e.data && setOpen(e.data)}
+          overlayNoRowsTemplate="Pick historical tickers on the left and current ones on the right, then press Run. Double-click a row to see both charts."
+        />
+      </div>
+
+      {open && <RatioPairModal row={open} onClose={() => setOpen(null)} />}
+    </div>
+  )
+}

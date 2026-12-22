@@ -1,0 +1,383 @@
+"""Which historical ratio the current ratios look like: the full-history, two-panel comparison.
+
+Sections 5 to 8 of pattern_rules/ratio_examples/TSLA_CHGG_3W_TTD_NVDA_5W/TSLA_CHGG_3W_TTD_NVDA_5W.txt.
+
+For every current ratio (a numerator over one or two denominators) its dominant direction is found. Every
+historical ratio (one picked ticker over one or two of the others) that formed that direction and then reversed it
+is a reference. Each pair is compared on the 8 × 8 grid of bar sizes, forward and end aligned, and ranked by the mean
+of four errors. A strict match also needs the price gate and complete MACD sequences with crossovers on both sides.
+"""
+
+import os
+import time
+from collections.abc import Iterator
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass, field
+from itertools import combinations
+from multiprocessing import get_context
+
+import numpy as np
+
+from app.schemas.ratio_match import PairChart, PairSide, RatioMatchError, RatioMatchProgress, RatioMatchRow
+from app.services.market_direction_service import BEAR, NAMES, direction, turn
+from app.services.ratio_math_service import corr, grid, macd, peaks, ratio_name, ratio_series, rmse, weekly_closes
+from app.services.shape_scan_service import ShapeScanService, clean
+from app.services.symbol_service import SymbolService
+from app.services.time_selection_service import ALIGNMENTS, WEEKS, Side, bars, current, historical
+
+MAX_BASKET = 2  # tickers below the line
+PEAK_REACH = 0.10  # the MACD peak is within this share of the bars from the price peak
+MIN_BOUNCE = 0.05  # of the first-peak-to-deep-low MACD fall
+PRICE_RMSE = 0.12  # the price gate
+PRICE_R = 0.90
+KEEP = 3  # best historical matches kept per current ratio
+BATCH = 16
+WORKERS = max(1, (os.cpu_count() or 2) - 1)
+
+
+# Section 5: the six events
+
+
+@dataclass(frozen=True)
+class Events:
+    p: int  # first MACD peak, near the price peak
+    i: int  # first low
+    j: int  # bounce
+    m: int  # deeper low
+    l: int  # price low
+    c: int | None  # first bullish crossover after m, by l
+
+
+def events(prices: np.ndarray, m_line: np.ndarray, signal: np.ndarray) -> tuple[Events | None, str]:
+    n = len(prices)
+    high, low = int(np.argmax(prices)), int(np.argmin(prices))
+    found = peaks(m_line)
+    near = found[(m_line[found] > 0) & (found < low) & (np.abs(found - high) <= PEAK_REACH * n)]
+    if not len(near):
+        return None, "no MACD peak above zero near the price peak"
+    p = int(near[np.argmax(m_line[near])])
+    m = p + int(np.argmin(m_line[p : low + 1]))
+    if not p < m < low:
+        return None, "the deeper MACD low is not between the peak and the price low"
+    # (i, j) with the biggest rise M[j] - M[i], p < i < j < m. Ties go to the later i, then the later j.
+    best, i, j = -np.inf, None, None
+    lowest, lowest_at = np.inf, None
+    for k in range(p + 1, m):
+        if lowest_at is not None and m_line[k] - lowest >= best:
+            best, i, j = m_line[k] - lowest, lowest_at, k
+        if m_line[k] <= lowest:
+            lowest, lowest_at = m_line[k], k
+    if i is None:
+        return None, "no bounce between the peak and the deeper low"
+    if m_line[i] <= m_line[m]:
+        return None, "the first low is not above the deeper low"
+    if m_line[j] - m_line[i] < MIN_BOUNCE * (m_line[p] - m_line[m]):
+        return None, "the bounce is too small"
+    gap = m_line - signal
+    c = next((t for t in range(m + 1, low + 1) if gap[t - 1] <= 0 < gap[t]), None)
+    return Events(p, i, j, m, low, c), ""
+
+
+# Section 7: the four vectors of one side on one bar size
+
+
+@dataclass
+class Measured:
+    """One side on every bar size: stacks of vectors, row h-1 for h-week bars. NaN where a size has no sequence."""
+
+    price: np.ndarray  # (8, 201)
+    macd: np.ndarray  # (8, 201)
+    level: np.ndarray  # (8, 3)
+    timing: np.ndarray  # (8, 3)
+    sequence: np.ndarray  # (8,) the events were found
+    crossover: np.ndarray  # (8,) and the crossover too
+    lead: np.ndarray  # (8,) bars from the MACD low to the price low
+
+
+def _vectors(prices: np.ndarray, m_line: np.ndarray, e: Events | None):
+    y = np.log(prices)
+    span = y.max() - y.min()
+    price = grid((y - y.min()) / span) if span > 0 else np.full(201, np.nan)
+    if e is None:
+        return price, np.full(201, np.nan), np.full(3, np.nan), np.full(3, np.nan)
+    M = m_line
+    d = M[e.p] - M[e.i]
+    level = np.array([(M[e.j] - M[e.i]) / d, (M[e.i] - M[e.m]) / d, M[e.j] / d])
+    timing = np.array([e.i - e.p, e.j - e.p, e.m - e.p]) / (e.l - e.p)
+    return price, grid(M[e.p : e.l + 1] / (M[e.p] - M[e.m])), level, timing
+
+
+def measure(side: Side, end_aligned: bool) -> Measured:
+    rows = []
+    for h in WEEKS:
+        _, prices, _ = bars(side, h, end_aligned)
+        e = None
+        if len(prices) >= 2:
+            m_line, signal = macd(prices)
+            e, _ = events(prices, m_line, signal)
+            rows.append((*_vectors(prices, m_line, e), e))
+        else:
+            rows.append((np.full(201, np.nan), np.full(201, np.nan), np.full(3, np.nan), np.full(3, np.nan), None))
+    return Measured(
+        price=np.stack([r[0] for r in rows]),
+        macd=np.stack([r[1] for r in rows]),
+        level=np.stack([r[2] for r in rows]),
+        timing=np.stack([r[3] for r in rows]),
+        sequence=np.array([r[4] is not None for r in rows]),
+        crossover=np.array([r[4] is not None and r[4].c is not None for r in rows]),
+        lead=np.array([np.nan if r[4] is None else r[4].l - r[4].m for r in rows]),
+    )
+
+
+# Section 8: the 8 × 8 grid of a pair
+
+
+@dataclass
+class Grid:
+    """Rows are the target's bar size, columns the reference's."""
+
+    price: np.ndarray
+    macd: np.ndarray
+    level: np.ndarray
+    timing: np.ndarray
+    mean: np.ndarray  # NaN unless both sides have complete sequences with crossovers
+    r_price: np.ndarray
+    r_macd: np.ndarray
+    complete: np.ndarray
+
+    def best(self) -> tuple[int, int] | None:
+        """Lowest mean error; a tie goes to the first in the table's order."""
+        if not np.isfinite(self.mean).any():
+            return None
+        flat = int(np.nanargmin(self.mean))
+        return flat // len(WEEKS), flat % len(WEEKS)
+
+    def passes(self) -> np.ndarray:
+        with np.errstate(invalid="ignore"):
+            return self.complete & (self.price <= PRICE_RMSE) & (self.r_price >= PRICE_R)
+
+
+def compare(target: Measured, reference: Measured) -> Grid:
+    t, r = (lambda a: a[:, None]), (lambda a: a[None, :])
+    price = rmse(t(target.price), r(reference.price))
+    macd_e = rmse(t(target.macd), r(reference.macd))
+    level = rmse(t(target.level), r(reference.level))
+    timing = rmse(t(target.timing), r(reference.timing))
+    complete = t(target.crossover) & r(reference.crossover)
+    mean = np.where(complete, (price + macd_e + level + timing) / 4, np.nan)
+    return Grid(
+        price, macd_e, level, timing, mean,
+        corr(t(target.price), r(reference.price)), corr(t(target.macd), r(reference.macd)), complete,
+    )  # fmt: skip
+
+
+# The run, in worker processes
+
+
+@dataclass
+class Reference:
+    name: str
+    numerator: str
+    denominators: tuple[str, ...]
+    q: int
+    pivot_week: int
+    multiple: float
+    weeks: int
+    measured: dict[bool, Measured]  # by end_aligned
+
+
+@dataclass
+class TargetResult:
+    name: str
+    rows: list = field(default_factory=list)
+    skipped: str = ""  # why it had no comparison
+
+
+def _ratios(numerators: list[str], pool: list[str]) -> list[tuple[str, tuple[str, ...]]]:
+    """Each numerator over every basket of one or two of the pool it is not."""
+    out = []
+    for top in numerators:
+        others = [t for t in pool if t != top]
+        for size in range(1, MAX_BASKET + 1):
+            out += [(top, bottom) for bottom in combinations(others, size)]
+    return list(dict.fromkeys(out))
+
+
+def references(weekly: dict, historical_tickers: list[str]) -> tuple[list[Reference], list[str]]:
+    """Every orientation of the picked tickers that formed a direction and reversed it, for each direction."""
+    found, rejected = [], []
+    for top, bottom in _ratios(historical_tickers, historical_tickers):
+        weeks, r = ratio_series(weekly, top, bottom)
+        name = ratio_name(top, bottom)
+        for q in (BEAR, -BEAR):
+            t, reason = turn(r, q) if len(r) else (None, "no common weeks")
+            if t is None:
+                rejected.append(f"{name} as {NAMES[q]}: {reason}")
+                continue
+            side = historical(name, weeks, r, q, t)
+            measured = {a: measure(side, a) for a in ALIGNMENTS}
+            found.append(Reference(name, top, bottom, q, int(weeks[t.pivot]), t.multiple, t.pivot + 1, measured))
+    return found, rejected
+
+
+def match_target(weekly: dict, top: str, bottom: tuple[str, ...], refs: list[Reference]) -> TargetResult:
+    name = ratio_name(top, bottom)
+    result = TargetResult(name)
+    weeks, r = ratio_series(weekly, top, bottom)
+    if len(r) < 60:
+        result.skipped = f"only {len(r)} common weeks"
+        return result
+    d = direction(r)
+    if not d.q:
+        result.skipped = f"direction inconclusive: {d.reason}"
+        return result
+    ours = [x for x in refs if x.q == d.q and x.name != name]
+    if not ours:
+        result.skipped = f"no historical ratio reversed a {d.name} leg"
+        return result
+    side = current(name, weeks, r, d.q)
+    measured = {a: measure(side, a) for a in ALIGNMENTS}
+    scored = []
+    for ref in ours:
+        forward = compare(measured[False], ref.measured[False])
+        best = forward.best()
+        if best is None:
+            continue
+        backward = compare(measured[True], ref.measured[True])
+        back = backward.best()
+        a, b = best
+        passes = forward.passes()
+        scored.append(
+            RatioMatchRow(
+                target=name, target_numerator=top, target_denominators=list(bottom), target_weeks=len(r),
+                reference=ref.name, reference_numerator=ref.numerator, reference_denominators=list(ref.denominators),
+                reference_weeks=ref.weeks, direction=d.name, mirrored=d.q != BEAR,
+                target_tf=WEEKS[a], reference_tf=WEEKS[b],
+                mean_error=float(forward.mean[a, b]), price_error=float(forward.price[a, b]),
+                macd_error=float(forward.macd[a, b]), level_error=float(forward.level[a, b]),
+                timing_error=float(forward.timing[a, b]),
+                price_r=float(forward.r_price[a, b]), macd_r=float(forward.r_macd[a, b]),
+                price_pass=bool(forward.price[a, b] <= PRICE_RMSE and forward.r_price[a, b] >= PRICE_R),
+                strict_match=bool(passes.any()), complete_pairs=int(forward.complete.sum()),
+                end_target_tf=WEEKS[back[0]] if back else None, end_reference_tf=WEEKS[back[1]] if back else None,
+                end_mean_error=float(backward.mean[back]) if back else None,
+                winner_changes=back is not None and back != best,
+                pivot=ref.pivot_week, reversal=ref.multiple,
+                target_lead=float(measured[False].lead[a]), reference_lead=float(ref.measured[False].lead[b]),
+            )
+        )  # fmt: skip
+    scored.sort(key=lambda row: row.mean_error)
+    result.rows = scored[:KEEP]
+    if not scored:
+        result.skipped = "no bar sizes with complete MACD sequences on both sides"
+    return result
+
+
+_weekly: dict
+_refs: list[Reference]
+
+
+def start_worker(weekly: dict, refs: list[Reference]) -> None:
+    global _weekly, _refs
+    _weekly, _refs = weekly, refs
+
+
+def match_batch(batch: list[tuple[str, tuple[str, ...]]]) -> list[TargetResult]:
+    return [match_target(_weekly, top, bottom, _refs) for top, bottom in batch]
+
+
+class PatternRecognitionService:
+    def __init__(self, symbols: SymbolService, workers: int = WORKERS):
+        self.symbols = symbols
+        self.workers = workers
+
+    def _weekly(self, tickers: list[str]) -> tuple[dict[str, dict[int, float]], list[RatioMatchError]]:
+        weekly, errors, now = {}, [], time.time()
+        for t in tickers:
+            series, error = ShapeScanService(self.symbols)._prices(t)
+            if series is None:
+                errors.append(RatioMatchError(name=t, message=error or "No market data"))
+                continue
+            times = np.array([c.time for c in series.candles], dtype=np.int64)
+            closes = np.array([c.close for c in series.candles], dtype=float)
+            weekly[t] = weekly_closes(times, closes, now)
+        return weekly, errors
+
+    def run(self, historical_tickers: list[str], numerators: list[str], denominators: list[str]) -> Iterator[RatioMatchProgress]:
+        historical_tickers, numerators, denominators = clean(historical_tickers), clean(numerators), clean(denominators)
+        tickers = list(dict.fromkeys([*historical_tickers, *numerators, *denominators]))
+        targets = _ratios(numerators, denominators)
+        total = len(tickers) + 1 + len(targets)
+        done = 0
+        yield RatioMatchProgress(done=done, total=total)
+
+        weekly: dict[str, dict[int, float]] = {}
+        for t in tickers:
+            w, errors = self._weekly([t])
+            weekly.update(w)
+            done += 1
+            yield RatioMatchProgress(done=done, total=total, errors=errors)
+
+        refs, rejected = references(weekly, [t for t in historical_tickers if t in weekly])
+        done += 1
+        notes = [RatioMatchError(name="Historical", message=m) for m in rejected]
+        if not refs:
+            notes.append(RatioMatchError(name="Historical", message="No historical ratio formed a direction and reversed it"))
+            yield RatioMatchProgress(done=total, total=total, errors=notes, references=0)
+            return
+        yield RatioMatchProgress(done=done, total=total, errors=notes, references=len(refs))
+
+        targets = [(top, bottom) for top, bottom in targets if top in weekly and all(b in weekly for b in bottom)]
+        total = done + len(targets)
+        batches = [targets[i : i + BATCH] for i in range(0, len(targets), BATCH)]
+        if not batches:
+            yield RatioMatchProgress(done=total, total=total)
+            return
+        pool = ProcessPoolExecutor(
+            min(self.workers, len(batches)), mp_context=get_context("spawn"), initializer=start_worker, initargs=(weekly, refs)
+        )
+        skipped = 0
+        try:
+            for results in pool.map(match_batch, batches):
+                done += len(results)
+                skipped += sum(1 for r in results if not r.rows)
+                yield RatioMatchProgress(done=done, total=total, rows=[row for r in results for row in r.rows], skipped=skipped)
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)
+
+    def pair(
+        self, target: tuple[str, tuple[str, ...]], reference: tuple[str, tuple[str, ...]],
+        target_tf: int, reference_tf: int, end_aligned: bool = False,
+    ) -> PairChart:  # fmt: skip
+        """Both sides of one row, for the charts: bars, MACD, signal and events."""
+        weekly, errors = self._weekly(list(dict.fromkeys([target[0], *target[1], reference[0], *reference[1]])))
+        if errors:
+            raise ValueError("; ".join(f"{e.name}: {e.message}" for e in errors))
+        weeks, r = ratio_series(weekly, *target)
+        d = direction(r)
+        if not d.q:
+            raise ValueError(f"{ratio_name(*target)}: direction inconclusive, {d.reason}")
+        ref_weeks, ref_r = ratio_series(weekly, *reference)
+        t, reason = turn(ref_r, d.q)
+        if t is None:
+            raise ValueError(f"{ratio_name(*reference)}: {reason}")
+        sides = (
+            (current(ratio_name(*target), weeks, r, d.q), target_tf),
+            (historical(ratio_name(*reference), ref_weeks, ref_r, d.q, t), reference_tf),
+        )
+        out = []
+        for side, h in sides:
+            labels, prices, actual = bars(side, h, end_aligned)
+            m_line, signal = macd(prices)
+            e, why = events(prices, m_line, signal)
+            out.append(
+                PairSide(
+                    name=side.name, weeks=h, mirrored=side.mirrored, times=labels.tolist(), closes=actual.tolist(),
+                    measured=prices.tolist(),
+                    macd=[None if not np.isfinite(v) else float(v) for v in m_line],
+                    signal=[None if not np.isfinite(v) else float(v) for v in signal],
+                    events=None if e is None else {k: getattr(e, k) for k in ("p", "i", "j", "m", "c", "l")},
+                    reason=why,
+                )
+            )
+        return PairChart(direction=d.name, current=out[0], historical=out[1], pivot=int(ref_weeks[t.pivot]))

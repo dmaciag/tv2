@@ -1,0 +1,70 @@
+/* Historical on the left, the current numerators and denominators on the right. */
+.ratio-filters {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(0, 3fr);
+  gap: 16px;
+}
+
+.ratio-historical,
+.ratio-current {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ratio-historical {
+  padding-right: 16px;
+  border-right: 1px solid var(--border);
+}
+
+.ratio-boxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* Rectangles with the ticker in the middle: an outline when off, filled when picked. */
+.ratio-box {
+  min-width: 72px;
+  padding: 6px 12px;
+  border: 1px solid #fff;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-h);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* White would not show on a white page. */
+:root:not([data-theme='dark']) .ratio-box {
+  border-color: var(--text-h);
+}
+
+.ratio-box[aria-pressed='true'] {
+  background: #fff;
+  color: #111;
+}
+
+:root:not([data-theme='dark']) .ratio-box[aria-pressed='true'] {
+  background: var(--text-h);
+  color: var(--bg);
+}
+
+.ratio-box:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.ratio-hint {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.ratio-current .recognition-stocks .recognition-label {
+  min-width: 110px;
+}
