@@ -23,7 +23,7 @@ def get_pattern_service(db: Session = Depends(get_state_db)) -> PatternService:
 @router.post("/scan", response_model=PatternScan)
 def scan(data: PatternScanRequest, service: PatternService = Depends(get_pattern_service)):
     """Find every ADX shoe in these bars. ADX and DMI are calculated from the bars themselves."""
-    return service.scan(data.symbol, data.timeframe, data.candles)
+    return service.scan(data.symbol, data.timeframe, data.candles, data.direction)
 
 
 @router.get("/config", response_model=PatternSettingsRead)

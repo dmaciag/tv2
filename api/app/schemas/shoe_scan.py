@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.patterns.ratios import Timeframe
+from app.patterns.ratios import Direction, Timeframe
 
 
 class ShoeRow(BaseModel):
@@ -10,6 +10,7 @@ class ShoeRow(BaseModel):
 
     ratio: str = Field(..., examples=["TTD/(APP^0.5*RKLB^0.5)"])
     timeframe: Timeframe
+    direction: Direction = "forward"
     has_shoe: bool
     shoe_count: int
     latest_start: int = Field(..., description="Dates of the most recent shoe, Unix seconds")

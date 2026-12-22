@@ -4,7 +4,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.patterns import PatternConfig
-from app.patterns.ratios import Timeframe
+from app.patterns.ratios import Direction, Timeframe
 from app.schemas.symbol import Candle
 
 Label = Literal["accepted", "rejected"]
@@ -14,6 +14,7 @@ class PatternScanRequest(BaseModel):
     symbol: str = Field(..., min_length=1, max_length=450)
     timeframe: Timeframe = Field(..., description="Shoes are looked for on these only")
     candles: list[Candle] = Field(..., min_length=1, description="Bars of this timeframe, in time order")
+    direction: Direction = "forward"
 
 
 class PatternScores(BaseModel):
@@ -59,6 +60,7 @@ class PatternLines(BaseModel):
 class PatternDetection(BaseModel):
     symbol: str
     timeframe: str
+    direction: Direction = "forward"
     start: int
     end: int
     low: float = Field(..., description="Lowest value of the three lines in the pattern")

@@ -1,14 +1,14 @@
 import type { Candle } from '../types/candle'
-import type { Pattern, PatternConfig, PatternLabel, PatternSettings } from '../types/pattern'
+import type { Pattern, PatternConfig, PatternLabel, PatternSettings, ShoeDirection } from '../types/pattern'
 import { request } from './request'
 
 const BASE_URL = '/api/patterns'
 
 export const patternApi = {
-  scan: (symbol: string, timeframe: string, candles: Candle[]) =>
+  scan: (symbol: string, timeframe: string, candles: Candle[], direction: ShoeDirection = 'forward') =>
     request<{ patterns: Pattern[] }>(`${BASE_URL}/scan`, {
       method: 'POST',
-      body: JSON.stringify({ symbol, timeframe, candles }),
+      body: JSON.stringify({ symbol, timeframe, candles, direction }),
     }),
   getSettings: () => request<PatternSettings>(`${BASE_URL}/config`),
   saveSettings: (config: PatternConfig) =>

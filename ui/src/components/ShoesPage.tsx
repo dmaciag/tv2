@@ -11,11 +11,18 @@ import {
 } from 'ag-grid-community'
 import { AgGridReact } from 'ag-grid-react'
 import { shoeScanApi, type SavedShoeRow, type ShoeRow, type ShoeScanError, type ShoeScanStep } from '../api/shoeScanApi'
-import { INTERVAL_LABELS } from '../types/candle'
-import type { ShoeTimeframe } from '../types/pattern'
+import {
+  DEFAULT_SHOE_TIMEFRAMES,
+  SHOE_DIRECTIONS,
+  SHOE_TIMEFRAMES,
+  SHOE_TIMEFRAME_LABELS,
+  type ShoeDirection,
+  type ShoeTimeframe,
+} from '../types/pattern'
 import { shoeSearch, tickersIn } from '../types/shoeSearch'
 import type { Theme } from '../types/theme'
 import { ShoeChartModal } from './ShoeChartModal'
+import { ShoeIcon } from './ShoeIcon'
 import './ShoesPage.css'
 
 ModuleRegistry.registerModules([AllCommunityModule])
@@ -72,6 +79,8 @@ export function ShoesPage({ theme, patternSettingsVersion }: Props) {
 
   const [searchText, setSearchText] = useState('')
   const [picked, setPicked] = useState<string[]>([])
+  const [timeframes, setTimeframes] = useState<ShoeTimeframe[]>(DEFAULT_SHOE_TIMEFRAMES)
+  const [directions, setDirections] = useState<ShoeDirection[]>(SHOE_DIRECTIONS)
   // Saved rows may have tickers that are no longer scanned.
   const pickable = useMemo(
     () => [...new Set([...(tickers?.tickers ?? []), ...saved.flatMap((row) => tickersIn(row.ratio))])].sort(),
@@ -114,6 +123,19 @@ export function ShoesPage({ theme, patternSettingsVersion }: Props) {
     return () => abortRef.current?.abort()
   }, [loadTickers])
 
+  // What a run would cover: just the picked tickers, or all of them if none are picked.
+  const [scope, setScope] = useState<{ tickers: string[]; ratio_count: number; timeframe_count: number } | null>(null)
+  useEffect(() => {
+    let current = true
+    shoeScanApi
+      .tickers(picked)
+      .then((result) => current && setScope(result))
+      .catch(() => current && setScope(null))
+    return () => {
+      current = false
+    }
+  }, [picked])
+
   function addSteps(steps: ShoeScanStep[]) {
     const rows = steps.flatMap((s) => s.rows)
     const errors = steps.flatMap((s) => s.errors)
@@ -135,9 +157,8 @@ export function ShoesPage({ theme, patternSettingsVersion }: Props) {
     setRun({ ...NOT_RUN, running: true })
     gridRef.current?.api.setGridOption('rowData', [])
     setSelected((s) => ({ ...s, run: [] }))
-    loadTickers() // the list in the database may have changed since the page loaded
     shoeScanApi
-      .run(force, abort.signal, addSteps)
+      .run(force, picked, directions, timeframes, abort.signal, addSteps)
       .then(() => setRun((r) => ({ ...r, running: false })))
       .catch((err: Error) =>
         setRun((r) => ({ ...r, running: false, failure: abort.signal.aborted ? 'Stopped' : err.message })),
@@ -165,7 +186,14 @@ export function ShoesPage({ theme, patternSettingsVersion }: Props) {
         headerName: 'Timeframe',
         flex: 0.9,
         minWidth: 110,
-        valueFormatter: (p) => (p.value ? INTERVAL_LABELS[p.value as ShoeTimeframe] : ''),
+        valueFormatter: (p) => (p.value ? SHOE_TIMEFRAME_LABELS[p.value as ShoeTimeframe] : ''),
+      },
+      {
+        field: 'direction',
+        headerName: 'Direction',
+        flex: 0.9,
+        minWidth: 110,
+        valueFormatter: (p) => (p.value === 'reverse' ? 'Reverse' : 'Forward'),
       },
       { field: 'has_shoe', headerName: 'Has shoe', flex: 0.9, minWidth: 110, cellDataType: 'boolean' },
       { field: 'shoe_count', headerName: 'Shoes', flex: 0.7, minWidth: 90 },
@@ -197,7 +225,7 @@ export function ShoesPage({ theme, patternSettingsVersion }: Props) {
             <button
               type="button"
               className="shoe-open"
-              aria-label={`Open ${p.data.ratio} ${p.data.timeframe}`}
+              aria-label={`Open ${p.data.ratio} ${p.data.timeframe} ${p.data.direction}`}
               onClick={() => setOpen(p.data!)}
             >
               Open
@@ -264,7 +292,7 @@ export function ShoesPage({ theme, patternSettingsVersion }: Props) {
             type="button"
             className={picked.includes(t) ? 'active' : ''}
             aria-pressed={picked.includes(t)}
-            title={`Show only ratios with ${t}. Pick several to see ratios with all of them.`}
+            title={`Scan only the ratios of the picked tickers, and show only those with ${t}. Pick two or more; none picks them all.`}
             onClick={() => setPicked((p) => (p.includes(t) ? p.filter((other) => other !== t) : [...p, t]))}
           >
             {t}
@@ -289,10 +317,54 @@ export function ShoesPage({ theme, patternSettingsVersion }: Props) {
             type="button"
             className="shoe-run"
             onClick={run.running ? () => abortRef.current?.abort() : start}
-            disabled={!run.running && (tickers?.tickers.length ?? 0) < 2}
+            disabled={!run.running && ((tickers?.tickers.length ?? 0) < 2 || picked.length === 1 || directions.length === 0 || timeframes.length === 0)}
+            title={
+              picked.length === 1
+                ? 'Pick at least two tickers, or none to use them all'
+                : directions.length === 0
+                  ? 'Pick a shoe direction'
+                  : timeframes.length === 0
+                    ? 'Pick a timeframe'
+                    : undefined
+            }
           >
             {run.running ? 'Stop' : 'Run scan'}
           </button>
+          <div className="shoe-directions" role="group" aria-label="Shoe direction">
+            {SHOE_DIRECTIONS.map((d) => (
+              <button
+                key={d}
+                type="button"
+                className={directions.includes(d) ? 'active' : ''}
+                aria-pressed={directions.includes(d)}
+                disabled={run.running}
+                title={
+                  d === 'forward'
+                    ? 'Forward shoe: sharp rise, rounded top, drop, then a plateau to the right'
+                    : 'Reverse shoe: the forward shoe flipped across the vertical axis'
+                }
+                onClick={() => setDirections((cur) => (cur.includes(d) ? cur.filter((x) => x !== d) : [...cur, d]))}
+              >
+                <ShoeIcon direction={d} />
+                {d === 'forward' ? 'Forward' : 'Reverse'}
+              </button>
+            ))}
+          </div>
+          <div className="shoe-frames" role="group" aria-label="Timeframes to run">
+            {SHOE_TIMEFRAMES.map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={timeframes.includes(t) ? 'active' : ''}
+                aria-pressed={timeframes.includes(t)}
+                disabled={run.running}
+                title={`Look for shoes on ${SHOE_TIMEFRAME_LABELS[t]} bars`}
+                onClick={() => setTimeframes((cur) => (cur.includes(t) ? cur.filter((x) => x !== t) : [...cur, t]))}
+              >
+                {SHOE_TIMEFRAME_LABELS[t]}
+              </button>
+            ))}
+          </div>
           <label title="Re-download every ticker from Yahoo instead of using the cache">
             <input type="checkbox" checked={force} disabled={run.running} onChange={(e) => setForce(e.target.checked)} />
             Force
@@ -313,10 +385,10 @@ export function ShoesPage({ theme, patternSettingsVersion }: Props) {
               {run.found.toLocaleString()} with a shoe · {run.withoutShoe.toLocaleString()} without, hidden
             </span>
           )}
-          {tickers && (
-            <span className="shoe-tickers" title={tickers.tickers.join(', ')}>
-              {tickers.tickers.length} tickers · {tickers.ratio_count.toLocaleString()} ratios × {tickers.timeframe_count}{' '}
-              timeframes
+          {scope && (
+            <span className="shoe-tickers" title={scope.tickers.join(', ')}>
+              {scope.tickers.length} tickers · {scope.ratio_count.toLocaleString()} ratios × {timeframes.length}{' '}
+              {timeframes.length === 1 ? 'timeframe' : 'timeframes'} × {directions.length} {directions.length === 1 ? 'direction' : 'directions'}
             </span>
           )}
         </div>
@@ -370,7 +442,7 @@ export function ShoesPage({ theme, patternSettingsVersion }: Props) {
             theme={gridTheme}
             rowData={NO_ROWS}
             columnDefs={columnDefs}
-            getRowId={(p) => `${p.data.ratio}:${p.data.timeframe}`}
+            getRowId={(p) => `${p.data.ratio}:${p.data.timeframe}:${p.data.direction}`}
             defaultColDef={DEFAULT_COLUMN}
             isExternalFilterPresent={isSearching}
             doesExternalFilterPass={passesSearch}
@@ -413,6 +485,7 @@ export function ShoesPage({ theme, patternSettingsVersion }: Props) {
         <ShoeChartModal
           ratio={open.ratio}
           initialTimeframe={open.timeframe}
+          direction={open.direction}
           theme={theme}
           patternSettingsVersion={patternSettingsVersion}
           onClose={() => setOpen(null)}

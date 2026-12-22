@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { indicatorApi } from '../api/indicatorApi'
 import { symbolApi } from '../api/symbolApi'
 import type { Candle, IndicatorResult } from '../types/candle'
-import { isShoeTimeframe, type ShoeTimeframe } from '../types/pattern'
+import { isShoeTimeframe, type ShoeDirection, type ShoeTimeframe } from '../types/pattern'
 import { CHART_OPTIONS, type ChartOption } from '../types/shoeTimeframes'
 import type { Theme } from '../types/theme'
 import { Modal } from './Modal'
@@ -38,13 +38,14 @@ interface Props {
   ratio: string
   /** The one it opens on. */
   initialTimeframe: ShoeTimeframe
+  direction?: ShoeDirection
   theme: Theme
   patternSettingsVersion: number
   onClose: () => void
 }
 
 /** A ratio's price, MACD and ADX as on the Charts page, with its shoes boxed. */
-export function ShoeChartModal({ ratio, initialTimeframe, theme, patternSettingsVersion, onClose }: Props) {
+export function ShoeChartModal({ ratio, initialTimeframe, direction = 'forward', theme, patternSettingsVersion, onClose }: Props) {
   const [option, setOption] = useState(() => CHART_OPTIONS.find((o) => o.value === initialTimeframe)!)
   const timeframe = option.value
   const [loaded, setLoaded] = useState<Loaded | null>(null)
@@ -72,7 +73,7 @@ export function ShoeChartModal({ ratio, initialTimeframe, theme, patternSettings
     error: scanError,
     scanning,
     judge,
-  } = usePatterns(candles, ratio, timeframe, true, patternSettingsVersion)
+  } = usePatterns(candles, ratio, timeframe, true, patternSettingsVersion, direction)
 
   const boxes = useMemo(
     () =>
@@ -133,8 +134,8 @@ export function ShoeChartModal({ ratio, initialTimeframe, theme, patternSettings
               </button>
             ))}
           </div>
-          {!isShoeTimeframe(timeframe) && <span>Shoes are only looked for on 1D and 1W</span>}
-          {data && isShoeTimeframe(timeframe) && !scanning && !scanError && patterns.length === 0 && <span>No shoe found</span>}
+          {!isShoeTimeframe(timeframe) && <span>Shoes are only looked for on 1D–3D and 1W–3W</span>}
+          {data && isShoeTimeframe(timeframe) && !scanning && !scanError && patterns.length === 0 && <span>No {direction} shoe found</span>}
           {patterns.map((p) => (
             <button
               key={p.primary_peak}

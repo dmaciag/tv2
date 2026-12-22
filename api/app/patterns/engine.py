@@ -45,6 +45,7 @@ class Detection:
     reasons: list[str] = field(default_factory=list)
     detected_at: int = 0
     completed_at: int | None = None
+    direction: str = "forward"  # "reverse" is the shoe mirrored in time: found on the lines read backwards
 
     @property
     def overall(self) -> float:
@@ -124,8 +125,17 @@ class ShoeDetector:
         weights = np.array([r.adx_weight, r.plus_di_weight, r.minus_di_weight])
         self.channel_weights = weights / max(weights.sum(), 1e-9)
 
-    def scan(self, adx: np.ndarray, plus_di: np.ndarray, minus_di: np.ndarray) -> list[Detection]:
-        """Every qualifying pattern, in time order. The three lines share an index and have no gaps."""
+    def scan(
+        self, adx: np.ndarray, plus_di: np.ndarray, minus_di: np.ndarray, direction: str = "forward"
+    ) -> list[Detection]:
+        """Every qualifying pattern, in time order. The three lines share an index and have no gaps.
+
+        The "reverse" shoe is the forward one flipped across the vertical axis: a taper, a plateau, a rise,
+        a rounded top, then a sharp fall. It is found by reading the lines backwards and mirroring the result.
+        """
+        if direction == "reverse":
+            mirrored = self.scan(adx[::-1], plus_di[::-1], minus_di[::-1])
+            return sorted((_mirror(d, len(adx)) for d in mirrored), key=lambda d: d.start)
         lines = np.stack([adx, plus_di, minus_di]).astype(float)
         if lines.shape[1] < self.config.geometry.min_bars:
             return []
@@ -617,6 +627,39 @@ class ShoeDetector:
                 if completed:
                     detection.completed_at = end
                     break
+
+
+def _mirror(d: Detection, n: int) -> Detection:
+    """A detection made on the lines read backwards, placed on the bars as they run."""
+
+    def at(i: int) -> int:
+        return n - 1 - i
+
+    def maybe(i: int | None) -> int | None:
+        return None if i is None else at(i)
+
+    end = at(d.start)
+    return Detection(
+        start=at(d.end),
+        end=end,
+        peak=at(d.peak),
+        top_start=at(d.top_end),
+        top_end=at(d.top_start),
+        plateau_start=at(d.plateau_end),
+        plateau_end=at(d.plateau_start),
+        # Whether a mirrored shoe has finished can't be told from bars read backwards: it has all of its bars.
+        status="completed",
+        scores=d.scores,
+        features=d.features,
+        events={name: maybe(i) for name, i in d.events.items()},
+        crossovers=sorted((at(i), kind) for i, kind in d.crossovers),
+        secondary=(at(d.secondary[0]), d.secondary[1]) if d.secondary else None,
+        late_crossover=maybe(d.late_crossover),
+        reasons=[*d.reasons[:-1], "Mirrored: the same shoe read backwards in time"],
+        detected_at=end,
+        completed_at=end,
+        direction="reverse",
+    )
 
 
 def _overlap(a: Detection, b: Detection) -> float:

@@ -1,5 +1,5 @@
 import type { ShoeRow } from '../api/shoeScanApi'
-import { INTERVAL_LABELS } from './candle'
+import { SHOE_TIMEFRAME_LABELS } from './pattern'
 
 /** The tickers in a formula, without powers, brackets or operators. Ones being typed may be incomplete. */
 export const tickersIn = (formula: string) =>
@@ -17,7 +17,7 @@ const allIn = (wanted: string[], tickers: string[]) => wanted.every((w) => ticke
  */
 export function shoeSearch(text: string): ((row: ShoeRow) => boolean) | null {
   const timeframes: string[] = []
-  const rest = text.replace(/(^|\s)(1[dw])(?=\s|$)/gi, (_, space: string, timeframe: string) => {
+  const rest = text.replace(/(^|\s)([123][dw])(?=\s|$)/gi, (_, space: string, timeframe: string) => {
     timeframes.push(timeframe.toUpperCase())
     return space
   })
@@ -27,7 +27,7 @@ export function shoeSearch(text: string): ((row: ShoeRow) => boolean) | null {
   if (!timeframes.length && !above.length && !below.length) return null
 
   return (row) => {
-    if (timeframes.length && !timeframes.includes(INTERVAL_LABELS[row.timeframe])) return false
+    if (timeframes.length && !timeframes.includes(SHOE_TIMEFRAME_LABELS[row.timeframe])) return false
     const [top, bottom] = row.ratio.split('/').map(tickersIn)
     return slash < 0 ? allIn(above, [...top, ...bottom]) : allIn(above, top) && allIn(below, bottom)
   }

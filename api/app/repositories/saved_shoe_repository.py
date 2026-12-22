@@ -15,11 +15,11 @@ class SavedShoeRepository:
         return list(self.db.scalars(select(SavedShoe).order_by(SavedShoe.saved_at.desc(), SavedShoe.id)))
 
     def save(self, results: list[dict]) -> None:
-        """Add these results. One already saved for the same ratio and timeframe is brought up to date."""
-        saved = {(s.ratio, s.timeframe): s for s in self.all()}
+        """Add these results. One already saved for the same ratio, timeframe and direction is brought up to date."""
+        saved = {(s.ratio, s.timeframe, s.direction): s for s in self.all()}
         now = int(time.time())
         for result in results:
-            key = (result["ratio"], result["timeframe"])
+            key = (result["ratio"], result["timeframe"], result.get("direction", "forward"))
             if key not in saved:
                 saved[key] = SavedShoe()
                 self.db.add(saved[key])

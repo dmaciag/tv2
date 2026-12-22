@@ -8,10 +8,14 @@ import numpy as np
 from app.arithmetic.bars import FIELDS
 from app.patterns.ratios import (
     SECONDS_PER_DAY,
+    DEFAULT_TIMEFRAMES,
+    DIRECTIONS,
     TIMEFRAMES,
     DailyPrices,
+    Direction,
     RatioResult,
     RatioShoe,
+    Search,
     Timeframe,
     ratios,
     search_batch,
@@ -39,8 +43,8 @@ class NoShoes:
         self._fetched: dict[str, object] = {}
 
     @staticmethod
-    def key(ratio: str, timeframe: Timeframe) -> str:
-        return f"{ratio}|{timeframe}"
+    def key(ratio: str, timeframe: Timeframe, direction: Direction = "forward") -> str:
+        return f"{ratio}|{timeframe}|{direction}"
 
     def start(self, settings: object, fetched: dict[str, object]) -> None:
         """Forget everything if it was found with other settings or other prices. New tickers change nothing."""
@@ -72,17 +76,28 @@ class ShoeScanService:
         self.no_shoes = no_shoes
         self.workers = workers
 
-    def tickers(self) -> list[str]:
-        return self.ticker_repository.tickers()
+    def tickers(self, only: list[str] | None = None) -> list[str]:
+        """The saved tickers, or with `only`, just those of them: no other ticker enters any ratio."""
+        saved = self.ticker_repository.tickers()
+        return [t for t in saved if t in only] if only else saved
 
-    def run(self, force: bool = False) -> Iterator[ShoeScanProgress]:
+    def run(
+        self,
+        force: bool = False,
+        only: list[str] | None = None,
+        directions: list[Direction] | None = None,
+        timeframes: list[Timeframe] | None = None,
+    ) -> Iterator[ShoeScanProgress]:
         """The ratios that have a shoe as they are found, with how much of the work is done.
 
         Each ticker's prices are read once: from the cache, or from yfinance if it has none or with `force`.
         """
-        tickers = self.tickers()
+        tickers = self.tickers(only)
+        wanted = [d for d in DIRECTIONS if d in (directions or DIRECTIONS)]
+        frames = [t for t in TIMEFRAMES if t in (timeframes or DEFAULT_TIMEFRAMES)]
+        per_ratio = len(frames) * len(wanted)
         done, hidden = 0, 0
-        total = len(tickers) + sum(1 for _ in ratios(tickers)) * len(TIMEFRAMES)
+        total = len(tickers) + sum(1 for _ in ratios(tickers)) * per_ratio
         yield ShoeScanProgress(done=done, total=total, no_shoe_count=hidden)
 
         series: dict[str, CandleSeries] = {}
@@ -101,16 +116,16 @@ class ShoeScanService:
             {ticker: s.fetched_at for ticker, s in series.items()},
         )
         known = self.no_shoes.no_shoe_map_timeframe
-        work: list[tuple[str, list[Timeframe]]] = []
+        work: list[tuple[str, list[Search]]] = []
         count = 0
         for ratio in ratios(list(series)):
             count += 1
-            timeframes = [t for t in TIMEFRAMES if self.no_shoes.key(ratio, t) not in known]
-            hidden += len(TIMEFRAMES) - len(timeframes)
-            if timeframes:
-                work.append((ratio, timeframes))
+            searches = [(t, d) for t in frames for d in wanted if self.no_shoes.key(ratio, t, d) not in known]
+            hidden += per_ratio - len(searches)
+            if searches:
+                work.append((ratio, searches))
         done += hidden
-        total = len(tickers) + count * len(TIMEFRAMES)
+        total = len(tickers) + count * per_ratio
         yield ShoeScanProgress(done=done, total=total, no_shoe_count=hidden)
         if not work:
             return
@@ -129,7 +144,7 @@ class ShoeScanService:
                     rows += [_row(shoe) for shoe in result.shoes]
                     errors += self._note(result)
                     hidden += len(result.without)
-                done += sum(len(timeframes) for _, timeframes in batch)
+                done += sum(len(searches) for _, searches in batch)
                 yield ShoeScanProgress(done=done, total=total, no_shoe_count=hidden, rows=rows, errors=errors)
         finally:
             # Also reached when the page stops listening part way.
@@ -138,7 +153,7 @@ class ShoeScanService:
     def _note(self, result: RatioResult) -> list[ShoeScanError]:
         if result.no_data:
             return [ShoeScanError(name=result.ratio, message="Its tickers have no days in common")]
-        self.no_shoes.no_shoe_map_timeframe.update(self.no_shoes.key(result.ratio, t) for t in result.without)
+        self.no_shoes.no_shoe_map_timeframe.update(self.no_shoes.key(result.ratio, t, d) for t, d in result.without)
         return []
 
 
@@ -146,6 +161,7 @@ def _row(shoe: RatioShoe) -> ShoeRow:
     return ShoeRow(
         ratio=shoe.ratio,
         timeframe=shoe.timeframe,
+        direction=shoe.direction,
         has_shoe=True,
         shoe_count=shoe.count,
         latest_start=shoe.start,

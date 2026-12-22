@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { patternApi } from '../api/patternApi'
 import type { Candle } from '../types/candle'
-import { isShoeTimeframe, type Pattern, type PatternLabel } from '../types/pattern'
+import { isShoeTimeframe, type Pattern, type PatternLabel, type ShoeDirection } from '../types/pattern'
 
 const SCAN_DELAY_MS = 200
 
@@ -21,6 +21,7 @@ export function usePatterns(
   timeframe: string,
   enabled: boolean,
   settingsVersion: number,
+  direction: ShoeDirection = 'forward',
 ) {
   const [scan, setScan] = useState<Scan | null>(null)
   const active = enabled && isShoeTimeframe(timeframe) && candles.length > 0 && symbol !== ''
@@ -32,7 +33,7 @@ export function usePatterns(
       !stale && setScan({ candles, settingsVersion, patterns, error })
     const timer = window.setTimeout(() => {
       patternApi
-        .scan(symbol, timeframe, candles)
+        .scan(symbol, timeframe, candles, direction)
         .then((result) => finish(result.patterns, null))
         .catch((err: Error) => finish(NO_PATTERNS, err.message))
     }, SCAN_DELAY_MS)
@@ -40,7 +41,7 @@ export function usePatterns(
       stale = true
       window.clearTimeout(timer)
     }
-  }, [active, candles, symbol, timeframe, settingsVersion])
+  }, [active, candles, symbol, timeframe, settingsVersion, direction])
 
   // Boxes from other bars would be in the wrong place, so only a scan of exactly these is shown.
   const current = active && scan?.candles === candles && scan.settingsVersion === settingsVersion ? scan : null

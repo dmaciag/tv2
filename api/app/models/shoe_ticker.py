@@ -6,6 +6,7 @@ from app.database import StateBase
 INITIAL_TICKERS = [
     "GTLB", "TEAM", "TTD", "NVDA", "RKLB", "PLTR", "APP", "HOOD", "TSLA",
     "AAPL", "ORCL", "META", "AMZN", "NFLX", "MSFT",
+    "XRP-USD", "WFTM-USD", "ETH-USD", "BTC-USD", "AAOI",
 ]  # fmt: skip
 
 

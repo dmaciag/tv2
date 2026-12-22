@@ -11,7 +11,7 @@ from app import models  # noqa: F401  (registers the tables)
 from app.arithmetic.expression import parse
 from app.database import StateBase
 from app.models.shoe_ticker import INITIAL_TICKERS, ShoeTicker
-from app.patterns.ratios import TIMEFRAMES, merge_weeks, ratio_bars, ratios
+from app.patterns.ratios import DEFAULT_TIMEFRAMES, TIMEFRAMES, merge_timeframe, merge_weeks, ratio_bars, ratios
 from app.repositories.pattern_repository import PatternRepository
 from app.repositories.saved_shoe_repository import SavedShoeRepository
 from app.repositories.shoe_ticker_repository import ShoeTickerRepository
@@ -107,7 +107,7 @@ class ShoeScanTest(unittest.TestCase):
         self.use("AAA", "BBB", "CCC")
         steps = list(self.service.run())
         # 3 tickers make 6 ratios of one over one, and 3 of one over two.
-        everything = 9 * len(TIMEFRAMES)
+        everything = 9 * len(DEFAULT_TIMEFRAMES) * 2  # both directions
         self.assertEqual((steps[0].done, steps[-1].done, steps[-1].total), (0, 3 + everything, 3 + everything))
         self.assertEqual([s.done for s in steps], sorted(s.done for s in steps))
         rows = [r for s in steps for r in s.rows]
@@ -115,11 +115,31 @@ class ShoeScanTest(unittest.TestCase):
         self.assertEqual(len(rows) + len(without), everything)
         self.assertEqual(steps[-1].no_shoe_count, len(without))
         self.assertTrue(all(r.has_shoe for r in rows))
-        self.assertFalse({f"{r.ratio}|{r.timeframe}" for r in rows} & without)
+        self.assertFalse({f"{r.ratio}|{r.timeframe}|{r.direction}" for r in rows} & without)
 
         again = list(self.service.run())
         self.assertEqual([r for s in again for r in s.rows], rows)
         self.assertEqual(again[-1].done, again[-1].total)
+
+    def test_other_timeframes_merge_daily_bars(self):
+        days = np.arange(20_000, 20_030)  # 30 consecutive days from a Monday-aligned start or not
+        daily = pd.DataFrame(
+            {"open": np.arange(30.0), "high": np.arange(30.0) + 1, "low": np.arange(30.0) - 1, "close": np.arange(30.0) + 0.5},
+            index=days * 86_400,
+        )
+        two = merge_timeframe(daily, "2d")
+        self.assertEqual(len(two), 15)
+        self.assertEqual((two["open"].iloc[0], two["close"].iloc[0], two["high"].iloc[0]), (0.0, 1.5, 2.0))
+        self.assertEqual(len(merge_timeframe(daily, "3d")), 10)
+        weekly = merge_timeframe(daily, "1wk")
+        self.assertTrue(len(merge_timeframe(daily, "3wk")) <= len(merge_timeframe(daily, "2wk")) < len(weekly))
+        self.assertTrue(len(merge_timeframe(daily, "3wk")) < len(weekly))
+
+    def test_one_direction_halves_the_work(self):
+        self.use("AAA", "BBB", "CCC")
+        steps = list(self.service.run(directions=["forward"]))
+        self.assertEqual(steps[-1].total, 3 + 9 * len(DEFAULT_TIMEFRAMES))
+        self.assertTrue(all(row.direction == "forward" for step in steps for row in step.rows))
 
     def test_saved_results_are_kept_once_each_until_removed(self):
         saved = SavedShoeRepository(self.db)

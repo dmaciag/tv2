@@ -1,8 +1,22 @@
-/** The only timeframes shoes are looked for on. */
-export type ShoeTimeframe = '1d' | '1wk'
+/** The only timeframes shoes are looked for on: bars of 1 to 3 days or weeks. */
+export type ShoeTimeframe = '1d' | '2d' | '3d' | '1wk' | '2wk' | '3wk'
 
-export const isShoeTimeframe = (timeframe: string): timeframe is ShoeTimeframe =>
-  timeframe === '1d' || timeframe === '1wk'
+export const SHOE_TIMEFRAME_LABELS: Record<ShoeTimeframe, string> = {
+  '1d': '1D',
+  '2d': '2D',
+  '3d': '3D',
+  '1wk': '1W',
+  '2wk': '2W',
+  '3wk': '3W',
+}
+export const SHOE_TIMEFRAMES = Object.keys(SHOE_TIMEFRAME_LABELS) as ShoeTimeframe[]
+export const DEFAULT_SHOE_TIMEFRAMES: ShoeTimeframe[] = ['1d', '1wk']
+
+/** A reverse shoe is a forward one flipped across the vertical axis. */
+export type ShoeDirection = 'forward' | 'reverse'
+export const SHOE_DIRECTIONS: ShoeDirection[] = ['forward', 'reverse']
+
+export const isShoeTimeframe = (timeframe: string): timeframe is ShoeTimeframe => timeframe in SHOE_TIMEFRAME_LABELS
 
 export type PatternLabel = 'accepted' | 'rejected'
 
@@ -22,6 +36,7 @@ export interface PatternScores {
 export interface Pattern {
   symbol: string
   timeframe: string
+  direction?: ShoeDirection
   start: number
   end: number
   low: number

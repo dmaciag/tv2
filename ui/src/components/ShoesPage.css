@@ -205,3 +205,90 @@
   border-color: transparent;
   color: inherit;
 }
+
+.shoe-directions {
+  display: flex;
+  gap: 6px;
+}
+
+.shoe-directions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: none;
+  color: var(--text-h);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.shoe-directions button.active {
+  border-color: #2962ff;
+  background: #2962ff;
+  color: #ffffff;
+}
+
+.shoe-directions button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.shoe-frames {
+  display: flex;
+  gap: 4px;
+}
+
+.shoe-frames button {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: none;
+  color: var(--text-h);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.shoe-frames button.active {
+  border-color: #2962ff;
+  background: #2962ff;
+  color: #ffffff;
+}
+
+.shoe-frames button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.shoe-frames {
+  display: flex;
+  gap: 4px;
+}
+
+.shoe-frames button {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: none;
+  color: var(--text-h);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.shoe-frames button.active {
+  border-color: #2962ff;
+  background: #2962ff;
+  color: #ffffff;
+}
+
+.shoe-frames button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

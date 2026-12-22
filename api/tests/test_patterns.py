@@ -245,8 +245,8 @@ class ServiceTest(unittest.TestCase):
             with self.assertRaises(ValidationError):
                 PatternConfig.model_validate(bad)
 
-    def test_only_daily_and_weekly_bars(self):
-        for timeframe, allowed in (("1d", True), ("1wk", True), ("2d", False), ("1h", False)):
+    def test_only_days_and_weeks_of_one_to_three(self):
+        for timeframe, allowed in (("1d", True), ("3wk", True), ("4d", False), ("1h", False)):
             with self.subTest(timeframe=timeframe):
                 body = {"symbol": "TEST", "timeframe": timeframe, "candles": self.candles()[:1]}
                 if allowed:

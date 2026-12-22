@@ -72,10 +72,12 @@ class PatternService:
         accepted = self.repository.examples(accepted=True)[-MAX_REFERENCES:]
         return [np.array([e.lines[key] for key in LINES]) for e in accepted]
 
-    def scan(self, symbol: str, timeframe: str, candles: list[Candle]) -> PatternScan:
+    def scan(self, symbol: str, timeframe: str, candles: list[Candle], direction: str = "forward") -> PatternScan:
         bars = pd.DataFrame([c.model_dump() for c in candles]).set_index("time")
         table = shoe_lines(bars)
-        detections = ShoeDetector(self.get_config(), self.references()).scan(*(table[key].to_numpy() for key in LINES))
+        detections = ShoeDetector(self.get_config(), self.references()).scan(
+            *(table[key].to_numpy() for key in LINES), direction=direction
+        )
 
         judged = self.repository.examples(symbol, timeframe)
         patterns = [_to_schema(symbol, timeframe, table, d) for d in detections]
@@ -155,6 +157,7 @@ def _to_schema(symbol: str, timeframe: str, table: pd.DataFrame, d: Detection) -
     return PatternDetection(
         symbol=symbol,
         timeframe=timeframe,
+        direction=d.direction,
         start=times[d.start],
         end=times[d.end],
         low=float(inside.min().min()),

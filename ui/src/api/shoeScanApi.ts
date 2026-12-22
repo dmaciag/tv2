@@ -1,4 +1,4 @@
-import type { ShoeTimeframe } from '../types/pattern'
+import type { ShoeDirection, ShoeTimeframe } from '../types/pattern'
 import { readSteps } from './readSteps'
 import { request } from './request'
 
@@ -8,6 +8,7 @@ const BASE_URL = '/api/shoe-scan'
 export interface ShoeRow {
   ratio: string
   timeframe: ShoeTimeframe
+  direction: ShoeDirection
   has_shoe: boolean
   shoe_count: number
   latest_start: number
@@ -37,8 +38,13 @@ export interface ShoeScanStep {
   errors: ShoeScanError[]
 }
 
+const tickerParams = (only: string[]) => new URLSearchParams(only.map((t) => ['tickers', t]))
+
 export const shoeScanApi = {
-  tickers: () => request<{ tickers: string[]; ratio_count: number; timeframe_count: number }>(`${BASE_URL}/tickers`),
+  tickers: (only: string[] = []) =>
+    request<{ tickers: string[]; ratio_count: number; timeframe_count: number }>(
+      `${BASE_URL}/tickers?${tickerParams(only)}`,
+    ),
 
   saved: () => request<SavedShoeRow[]>(`${BASE_URL}/saved`),
 
@@ -49,8 +55,12 @@ export const shoeScanApi = {
     request<SavedShoeRow[]>(`${BASE_URL}/saved/remove`, { method: 'POST', body: JSON.stringify({ ids }) }),
 
   /** Has the API run the scan, handing over its steps as they arrive. Resolves once every step has. */
-  run: async (force: boolean, signal: AbortSignal, onSteps: (steps: ShoeScanStep[]) => void) => {
-    const res = await fetch(`${BASE_URL}/run?${new URLSearchParams({ force: String(force) })}`, {
+  run: async (force: boolean, only: string[], directions: ShoeDirection[],
+    timeframes: ShoeTimeframe[],
+    signal: AbortSignal, onSteps: (steps: ShoeScanStep[]) => void) => {
+    const res = await fetch(`${BASE_URL}/run?${new URLSearchParams([['force', String(force)], ...tickerParams(only), ...directions.map((d) => ['directions', d]),
+      ...timeframes.map((t) => ['timeframes', t]),
+    ])}`, {
       method: 'POST',
       signal,
     })
