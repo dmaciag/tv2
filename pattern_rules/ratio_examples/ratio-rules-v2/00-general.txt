@@ -1,0 +1,30 @@
+RATIO PATTERN ANALYSIS  |  2.0  |  START HERE
+
+Give this folder to the model. Read this file first. Load the named modules for the requested task. If a required module is missing, name it and stop that task. Do not invent its settings.
+
+Request template
+Target (right) = ordered ratio
+Reference (left) = none | supplied ratio and interval | unordered pair for reversal discovery
+Cutoff and exchange timezone =
+Base data and bar sizes for each side =
+Target scope = full history (default) | specified start | search starts
+Task = classify | describe | compare
+Output = table, annotated charts and rejection reasons
+
+Run in this order
+1. Use 01-data-and-windows.txt to validate the data and lock the target end E. Keep the user's numerator and denominator. Never change E for a better result.
+2. On the complete base target run 03-bull-or-bear.txt using 02-lines-of-best-fit.txt. Save this as overall_direction. A classification-only request can stop here.
+3. For comparison use 04-historical-reference.txt to qualify and freeze each reference before scoring. If no reference was requested, describe the target alone.
+4. Build each timeframe independently using 01-data-and-windows.txt. Compute the indicators in 06-macd.txt before slicing. For each candidate record direction again as window_direction. Never overwrite overall_direction with a local label.
+5. On each window run 05-price-shape.txt and the event search in 06-macd.txt independently. Share indices and price data. Never move a price break to a MACD event or vice versa.
+5a. For the five-swing template run 10-child-swings.txt, then 11-failed-MACD-recoveries.txt, then 12-rejection-strength.txt. Use these on every compatible candidate even if the parent test fails. Use 09-phase-zoom.txt only for a requested zoom. Keep full charts by default.
+6. For comparisons use 07-matching.txt on every allowed pair. Use 08-output.txt for all reports. Recheck E after export.
+
+Decision priority
+Missing required data -> INCOMPLETE_DATA. Unknown overall direction -> INCONCLUSIVE for automatic discovery. No eligible historical orientation -> NO_REFERENCE. Valid search with no accepted pair -> NO_MATCH. Otherwise -> MATCH. Descriptive charts and explicitly requested diagnostic comparisons may still be shown, with the blocking reason. A score cannot override a failed test.
+
+Conventions
+Use zero-based indices, half-open slices [a:b), natural logs, unrounded arithmetic and earliest tied extrema unless specified. Cutoffs are model settings. Each module owns its settings. A worked example never changes them.
+
+Example invocation
+Compare TTD/TEAM 1D through 4D with supplied CHGG/NVDA 2W through 8W. Search target starts, lock the latest completed close, and show all 28 timeframe pairs. Use the supplied historical formation or request its bounds if unavailable. Do not infer a subsequent historical reversal in supplied mode.

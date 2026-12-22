@@ -1,0 +1,15 @@
+CHARTS AND AUDIT
+
+Show historical on the left and target on the right. Label symbols, dates, bar sizes, source, alignment and transformations. Plot log price above MACD with separate scales. Use green, orange and red price fits, plus optional translucent extreme connectors from 02-lines-of-best-fit.txt. Use blue MACD and orange signal without histogram. Shade W1 purple, W2 red, W3 green. Mark j by a triangle and c by a diamond. Mark provisional windows clearly.
+
+For every pair export dates, direction, phase losses and shares, price correlation and error, event status, available ranking components and failed tests. Keep the nearest rejected example separate from accepted matches. Report missing data. Verify the final target close and timestamp against source after export. For a zoom show a parent overview with the selected interval highlighted.
+
+Checks before release
+1. Append a completed target bar. Every parent search candidate must now end on it.
+2. A price r of 0.914 with RMSE 0.136 fails the 0.12 error limit.
+3. If maximum loss is W2 versus W3 reject a strict phase match even with identical global price scores.
+4. A negative starting peak can produce provisional labels only.
+5. A missing consolidation must not manufacture an orange segment.
+
+Five-swing display
+Keep full price and MACD panels side by side. Preserve the price fits of module 10 and shade swings 1 through 5. For a requested swing 5 comparison mark the selected t in bright red on each relevant MACD, including the short path through confirmation. Do not zoom by default. Report approach date, confirmation date, U, C, L, B, R, rise or stall, sharp label, sample limitations and local distance. Keep unselected attempts in the export.

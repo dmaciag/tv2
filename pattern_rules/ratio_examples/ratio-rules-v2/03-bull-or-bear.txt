@@ -1,0 +1,22 @@
+DOMINANT BULL OR BEAR
+
+Input: N positive closes P in original orientation. Output: direction, extreme dates, diagnostics and failed tests. Use 02-lines-of-best-fit.txt.
+
+H=argmax(P), L=argmin(P). Constant or insufficient series -> INCONCLUSIVE.
+a=min(H,L), b=max(H,L). Set q=+1 if L<H, otherwise -1.
+Fit P[a:b+1] with its own normalized time. Keep the entire parent window for the next two tests.
+duration=(b-a)/N
+recovery=abs(ln(P[N-1]/P[b]))/ln(P[H]/P[L])
+
+Require ALL
+duration >= 0.25
+q*beta > 0
+abs(beta) >= 0.51
+R2 >= 0.50
+recovery < 0.30
+
+Pass with q=-1 -> BEAR. Report drawdown=1-P[L]/P[H].
+Pass with q=+1 -> BULL. Report gain=P[H]/P[L]-1.
+Otherwise return INCONCLUSIVE. Report the failing values.
+
+A rise, pause or countertrend rally can occur inside a bear formation. Never label a new major regime from one segment alone. Apply the same test independently to a historical pre-turn sample and to the full target. A latest rebound changes recovery even though it is outside the fitted leg.

@@ -1,0 +1,9 @@
+NESTED COMPARISON WITHIN ONE PARENT PHASE
+
+Use only when asked to inspect a named section. Keep the complete parent chart and its decision unchanged. Freeze the requested interval from 06-macd.txt before viewing intraday scores. Record parent timeframe, phase number and boundaries. For daily or multi-day parents use both boundary closing dates as inclusive whole sessions by default. Disclose this convention.
+
+On the target reload regular-session hourly closes in exchange time. For each session start blocks at 09:30 New York time with width h hours, ending at the earlier of block end and session close. Keep the short final bar. Use the final hourly ratio close in each block. No overnight aggregation. Warm up from the earliest contiguous valid data before the section. Mark insufficient history or gaps.
+
+Compare the same section at every requested resolution with the frozen reference. Detect child events independently of parent labels. Apply 05-price-shape.txt, 06-macd.txt and 07-matching.txt. Report local price similarity, dominant loss phase and strict event eligibility separately. The local interval must end at its prescribed boundary. Never pass it off as the current target.
+
+Worked example. The 3D TTD/TEAM W2 spans June 17 through September 3, 2026. At 1H against CHGG/NVDA 8W, price r rounds to 0.9604 and RMSE to 0.1124. Both clear the price screen. The 8W initial MACD peak is below zero, so this is provisional. The largest phase losses differ. The local strict decision is NO_MATCH.

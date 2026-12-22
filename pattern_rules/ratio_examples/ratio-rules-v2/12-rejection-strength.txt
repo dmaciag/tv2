@@ -1,0 +1,30 @@
+12   REJECTION STRENGTH AND LOCAL SHAPE DISTANCE  |  v2
+
+Run on every failed approach found by module 11, before displaying results.
+Use MACD M, signal S, signed gap G=M-S and zero-based bar positions. The parent swing spans a through b inclusive. Its duration is n=b-a. The approach begins at h, peaks in gap at t and is confirmed at t+1. Use raw values at the selected timeframe. Do not smooth these small turns. Require n>=3, a<=h<t<b, finite observations and positive denominators.
+
+MEASURE
+A=max(M[a:b+1])-min(M[a:b+1])
+U=(t-a)/n                              position inside swing
+C=(G[t]-G[h])/abs(G[h])                initial gap fraction closed
+L=max_{h<=i<=k<=t}(M[k]-M[i])/A        largest upward movement, scaled
+v_before=(M[t]-M[h])/(t-h)             average approach slope
+v_after=M[t+1]-M[t]                    slope on the next bar
+B=(v_before-v_after)*n/A               extra downward speed in units of A/n
+R=(G[t]-G[t+1])/abs(G[h])              initial gap fraction reopened immediately
+
+LABEL
+A rise has L>=0.01. Otherwise label a stall. A stall can occur while MACD is still falling. The gap can shrink because the signal is catching up. Sharp means B>=0.50 AND R>=0.10. It is a strength tag, never a requirement for recording the approach. For example, the smaller 4H swing 5 approach has R about 0.0993, narrowly below the sharp label. Keep raw values for ranking.
+As in 11, select the eligible approach nearest U=0.50 in swing 1 or U=0.70 in swing 5. Use the earlier event for ties. The desired positions are template parameters, not learned from independent data. Report alternatives. Do not use ticker, calendar date, price response or a later recovery as a selector.
+
+COMPARE
+For each selected event form X=(U,C,L,B/(1+abs(B)),R/(1+R)).
+The signed transform keeps the direction of B when the next decline is shallower than the average preceding decline.
+For the same swing j on two charts, d_j=sqrt(sum_{i=1..5}((X_left[i]-X_right[i])^2)/5).
+Lower means closer. Report components, sharp and turn labels alongside distances.
+If both swings are observed on both charts, report D=sqrt((d_1^2+d_5^2)/2).
+Do not treat a missing swing as zero. State coverage (0/2, 1/2 or 2/2).
+If no event qualifies and the search interval has missing signal values, report INSUFFICIENT. With adequate coverage and no event report ABSENT. If an event exists at a swing beginning on the first MACD observation or ending on the last available bar, flag its normalized position as provisional. A confirmation bar establishes the local turn, not the end of the enclosing swing.
+
+LIMITS
+Thresholds are exploratory settings for the supplied examples. No probability or forecast follows. Confirmation needs t+1. Swing boundaries need later data. This is a retrospective comparison. Use module 07 to separate local similarity from the full market decision.

@@ -1,0 +1,21 @@
+PRICE SHAPE AND DROP LOCATION
+
+A. Describe the entire original price window independently of momentum.
+For N>=6 nonconstant positive prices set y=ln(P), x_t=t/(N-1). For K=1,2,3 enumerate partitions of [0,N) into K disjoint consecutive segments, each at least max(2,ceil(0.10*N)) bars. Use 02-lines-of-best-fit.txt on the same x axis, with separate intercepts.
+RSS_K = smallest sum of segment RSS
+BIC_K = N*ln(RSS_K/N)+(3*K-1)*ln(N)
+Use -infinity for exactly zero RSS. Minimize BIC. Break ties by smaller K then earliest cuts.
+s=segment_beta/(max(y)-min(y))
+s>0.15 -> ascent (green)
+-0.15<=s<=0.15 -> consolidation (orange)
+s< -0.15 -> decline (red)
+Return cuts, slopes, fit values and ordered labels. Allow a direct ascent to collapse or a long consolidation. Do not force three segments. For a constant path return flat. For fewer than six bars report insufficient shape data.
+
+B. Measure where the price actually falls within the MACD windows.
+Use the boundaries from 06-macd.txt on the same timeframe. For each adjacent pair (a,b) of [p,i,m,l] compute on the detector price Q
+loss=ln(Q[a]/Q[b])
+percent_drop=100*(1-Q[b]/Q[a])
+share=max(0,loss)/sum_over_windows(max(0,loss))
+Return the phase of maximum positive loss, or unknown if missing, tied or no positive loss. Report all shares. A rebound offsets losses inside its own phase. For mirrored bulls label these as reciprocal losses and show original gains separately.
+
+New phase requirement. The largest loss must occur in the same numbered phase on both sides for a strict phase match. Different winners reject the match. Unknown or partial windows cannot confirm it. Price segmentation in A is descriptive and cannot replace the boundaries in B.

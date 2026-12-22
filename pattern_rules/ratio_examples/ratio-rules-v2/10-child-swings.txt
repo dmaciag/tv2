@@ -1,0 +1,20 @@
+10   CHILD SWINGS IN PRICE AND MACD
+Use after the parent windows are frozen and MACD is computed (01, 06). For the five-swing template this module supplies an additional descriptive comparison for 07 and 08. It never changes the parent endpoint, trend direction or strict match result. The five swings are a candidate template, not an assertion about every formation.
+
+1. Independently run the following on Y=ln(price close) and Y=MACD(12,26). Use raw MACD, without its signal or histogram. Omit only initial warm-up NaNs. Reject interior gaps or constant paths.
+2. For n available observations, smooth only to find candidates. Set sigma=max(1,0.01*n) bars. Use scipy.ndimage.gaussian_filter1d with nearest edge padding and default truncate=4. Find maxima of the smoothed curve z and of -z with scipy.signal.find_peaks, prominence >= 0.06*(max(z)-min(z)). Merge them in time order. Repeat at 0.05, 0.07 and 0.08 as sensitivity checks. These settings are exploratory.
+3. Starting with the first prominent trough, require trough, peak, trough, peak. Accept either a following trough or a falling endpoint. Mark endpoints provisional. If there are extra significant turns after the fifth, return EXTRA_TURNS for this template. If there are fewer than four or the order fails, return INCOMPLETE. Do not force an unrelated shape to fit. The starting high is the maximum raw value before that first trough.
+4. Call these candidate indices q0...q5. Keep q0. For j=1..5 find the actual Y extremum in [floor((q[j-1]+q[j])/2)+1, floor((q[j]+q[j+1])/2)] inclusive, using n-1 as the final upper bound. Odd j takes a minimum, even j a maximum. Break ties by earliest occurrence. Call the resulting indices p0...p5. Check the signs of successive changes are -,+,-,+,-. Label any first or last data boundary as unconfirmed. The last historical downswing can still be in progress.
+5. For the price display use module 02 to fit each interval on raw log closes. Use [start,p0] for the run-up, [p0,p1] for the first decline, [p1,p4] for the middle range including both rallies and [p4,p5] for the last decline. Color by role, independent of the fitted slope. Show any later data without extending the last fit. On MACD display the five raw swings using their own pivots. Do not fit MACD lines.
+6. Within [p0,p5] define Z=(Y-min Y)/(max Y-min Y). Record height H_j=Z[p_j], duration D_j=(p_j-p_{j-1})/(p5-p0) for j=1..5 and signed amplitude H_j-H_{j-1}. For each channel compare both curves using linear interpolation on k=0..200.
+Original timing U[k]=Z(p0+(p5-p0)*k/200).
+Aligned shape A[k]=Z((1-f)*p_j+f*p_{j+1}), where u=k/40, j=min(4,floor(u)), f=u-j.
+For each vector U,A,H,D report RMSE(X,Y)=sqrt(mean((X-Y)^2)). Lower means closer. Compare A for shape, U for timing-preserving resemblance, H for relative heights and D for relative duration. No price-fit color enters the distance. Do not interpret an aligned error as a match probability. The aligned overlay removes timing differences by design. Report raw charts too. This is retrospective and needs future bars to confirm turns.
+7. Always disclose excluded setup and follow-through in the child overlay. Preserve them on the full chart. A shape comparison can be provisional even when it looks close.
+
+Worked check on the displayed selection, order U / A / H / D
+4H vs weekly MACD   0.1937 / 0.0760 / 0.0267 / 0.0752
+8H vs weekly MACD   0.3323 / 0.1689 / 0.0794 / 0.0953
+4H vs weekly price  0.1205 / 0.1122 / 0.0750 / 0.0458
+8H vs weekly price  0.1234 / 0.1168 / 0.0910 / 0.0402
+The 8H chart uses one regular trading session per bar. Historical MACD begins after warm-up and ends at the historical price low. The weekly overlay ends at the Sep 21, 2026 MACD trough. The parent chart continues through the week of Dec 14.

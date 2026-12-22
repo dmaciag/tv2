@@ -1,0 +1,15 @@
+DATA, AGGREGATION AND THE FIXED TARGET END
+
+Input: ordered tickers or a ratio export, cutoff, exchange calendar, base interval and desired multiples h. Output: original ratio, bar starts and ends, valid windows and audit status.
+
+Use Yahoo Finance chart quote fields for requested 1d or 1wk data. Use split-consistent close, without dividend adjustment. Convert to exchange time, key weeks by Monday and verify actual session ends. Reject duplicate keys. Exclude unfinished sessions or weeks. Align on expected trading periods. Preserve gaps, never forward-fill. Repair missing required data or mark the affected calculation incomplete. Keep pre-listing periods outside common history.
+
+For each stock over inclusive block [a,b], use open[a], max(high[a:b+1]), min(low[a:b+1]), close[b]. Divide matching fields X_F/Y_F for finite positive inputs. High/high and low/low are field ratios, not synchronized ratio extrema. Use only P=X_close/Y_close for analysis. For supplied ratio closes, sample the block's final close directly.
+
+TARGET INVARIANT
+E is the latest completed base period at the cutoff, even when one ticker is missing. Missing either close at E -> INCOMPLETE_DATA. Never fall back to an earlier endpoint.
+For L base periods set r=L mod h. Block k spans [r+kh, r+(k+1)h). Drop only the oldest remainder. Label by closing session. Assert last_end=E and last_P=X_close[E]/Y_close[E] or the supplied ratio at E.
+For N aggregated bars, full history uses [0:N). A requested start uses the first eligible bar starting on or after it. Search starts tests every [s:N) with 0<=s<=N-60. Never optimize the end. Report insufficient length if no search window exists. Preserve all post-trough bars.
+
+REFERENCE
+Freeze the historical endpoint first. Default to forward blocks from the first available reference observation, discarding any trailing partial block. Record the actual final close. A declared end-aligned reference uses the target block formula at its own frozen end. Never choose alignment by score. For a supplied interval with earlier warm-up, build bars through the frozen end and select bars starting inside the interval. No later data may complete a block.

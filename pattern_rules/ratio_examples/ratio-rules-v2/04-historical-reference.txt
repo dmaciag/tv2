@@ -1,0 +1,17 @@
+HISTORICAL SIDE ONLY
+
+Input: target direction q from 03-bull-or-bear.txt and reference mode. Output: ordered ratios, frozen intervals, selection reasons and any later evidence.
+
+SUPPLIED
+Keep the requested order and bounds. Use all available completed history if explicitly requested. Do not require a later reversal. Report the direction of this reference and check compatibility in matching. If reproducing the earlier CHGG/NVDA scan, use the first trough returned by scipy.signal.find_peaks(-ln(P), prominence=0.65) on base weekly closes through the declared snapshot as the start. That replay setting is specific to this example.
+
+DISCOVER A LARGE REVERSAL
+For unordered {U,V}, test U/V and V/U independently. If ordered, test only the requested order. For N base closes R choose i=argmin(R) for q=-1 or argmax(R) for q=+1. Let pre=R[0:i+1], post=R[i:N]. Both include the pivot.
+Require i>=60 and N-i>=60. Require direction(pre)=q. Use 02-lines-of-best-fit.txt on post and require
+q*beta_post < 0
+R2_post >= 0.50
+-q*ln(R[N-1]/R[i]) >= ln(10)
+
+A bear must be followed by a final ratio at least ten times the low. A bull must be followed by a final ratio at most one tenth of the high. Keep every qualifier. Report failures for both orders. No qualifiers -> NO_REFERENCE.
+
+Freeze pre for comparison. Later data qualifies the reversal retrospectively and must never enter the formation score, indicator initialization or final candle. This rule grants no permission to trim the target.

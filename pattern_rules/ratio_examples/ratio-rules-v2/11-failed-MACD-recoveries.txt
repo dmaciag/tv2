@@ -1,0 +1,24 @@
+11   FAILED MACD RECOVERIES WITHIN SWINGS 1 AND 5
+
+Load after 10-child-swings.txt. Keep all existing windows and price fits. Use unrounded, unsmoothed MACD M and its signal S. This is a descriptive template chosen after inspecting these charts. It is unvalidated and retrospective. Never use future returns to choose events.
+
+PRICE DESCRIPTION
+Let P0,...,P5 be the six price pivot values from module 10. Report whether P0 exceeds both middle peaks P2,P4, whether P5 is the lowest trough, and how level the two middle attempts are.
+Middle peak separation = abs(ln(P2/P4))/ln(max(P)/min(P)) over the six pivots.
+First and last slides = 1-P1/P0 and 1-P5/P4. Report both and their percentage-point difference. Compare the actual slide shapes by interpolating each log price path from peak to trough to 101 equal time positions and rescaling each using (log price - log trough)/(log peak - log trough). Report RMSE separately from drop size. Keep fit colors independent.
+Divergence check = P5<P1 and M[price pivot 5]>M[price pivot 1]. Compare at price lows, not independently optimized momentum dates. State if a pivot is a sample endpoint. Also report the separate ordering of MACD swing 1 and swing 5 lows. Do not treat endpoints as confirmed turning points.
+
+WITHIN-SWING SEARCH
+For each MACD swing j in {1,5} let a,b be its inclusive start and end from module 10. Set G=M-S. Search all a<t<b with u=(t-a)/(b-a) in [0.35,0.85]. Missing values cannot qualify. The first signal may be unavailable around halfway. Record insufficient coverage if the relevant region is missing.
+1. Require G[t-1]<G[t]>G[t+1], M[t+1]<M[t] and G[t+1]<0.
+2. Starting at h=t-1 walk left while h>a and G[h-1]<G[h]. Require G[h]<0. Closure C=(G[t]-G[h])/abs(G[h]). Keep C>=0.15. Require G[t]<0 for this detector. Crossovers are outside this test. If a missing signal interrupts the approach immediately before h, leave the event unscored.
+3. Lift L=max over h<=i<=k<=t of M[k]-M[i]. Report L. L=0 means the gap narrowed while MACD never rose. A tiny positive L may be nearly flat. No contact with the signal line is required.
+4. Save all candidates. Mark the one minimizing abs(u-0.50) for swing 1 or abs(u-0.70) for swing 5. Ties go to the earlier event. These timing targets reflect the supplied observation. Do not select by subsequent price performance. Report where no candidate qualifies.
+5. Display the attempt at t and confirmation at t+1. Report R_k=P[t+k]/P[t]-1 for k=1,3 where available. The first return includes confirmation and cannot be treated as forward performance from confirmation. The fraction u is known only after the swing ends. Do not infer causality.
+6. For each corresponding swing compare elapsed fractions and closure by absolute differences. Keep unavailable events missing. This adds descriptive evidence only and never overrides the parent decision.
+
+EXAMPLE
+4H SNDK/RKLB swing 1 reaches 51.2% on March 27, 2025. Weekly TTD/sqrt(GTLB*DUOL) reaches 47.5% in the week of October 28, 2024. The 8H session lacks mid-swing signal coverage.
+8H session swing 5 reaches 78.9% on July 11, 2025. Weekly swing 5 reaches 63.6% in the week of July 27, 2026. The 4H series also shows a smaller failed approach and later a separate brief crossover.
+
+Apply 12-rejection-strength.txt after candidate selection. The Python implementation handles the MACD calculations only. Price checks and subsequent returns are separate diagnostics.

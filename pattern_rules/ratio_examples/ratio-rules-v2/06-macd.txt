@@ -1,0 +1,15 @@
+MACD EVENTS
+
+Use raw positive ratio closes Q=P for bearish comparisons. For a bullish comparison use Q=1/P on both sides before calculating the detector and disclose it. Plot original price. Never invert only one side.
+Compute on all available contiguous aggregated bars through the frozen end, before slicing. For span n, alpha=2/(n+1). Seed EMA[n-1]=mean(first n finite consecutive inputs). Then EMA[t]=alpha*input[t]+(1-alpha)*EMA[t-1]. Leave warm-up missing.
+M=EMA12(Q)-EMA26(Q), S=EMA9(M), G=M-S. First M index 25, first S index 33. Crossover at t requires G[t-1]<=0 and G[t]>0.
+
+Inside a window of n bars let H=argmax(Q), l=argmin(Q).
+p = highest positive local M peak before l with abs(p-H)<=0.10*n. Use scipy.signal.find_peaks, midpoint rounded down for plateaus. Require finite neighbors. Use earliest tied maximum.
+m = earliest minimum M in [p,l]. Require p<m<l.
+(i,j) = argmax of M[j]-M[i] over p<i<j<m. Break ties by later i, then later j. Require M[i]>M[m], M[p]>M[i] and M[j]-M[i]>=0.05*(M[p]-M[m]).
+c = first crossover with m<c<=l. Report lead=l-m and divergence=(Q[l]<Q[m] and M[l]>M[m]).
+
+W1 [p,i] first loss. W2 [i,m] rebound through j and second loss. W3 [m,l] recovery into the price low. Keep all later observations.
+If a first peak exists but no qualifying rebound, report the observed single decline [p,m] when m>p. If m=l, report any supported declines but no recovery. If c is absent mark recovery unconfirmed. Never fill missing events with invented dates.
+Diagnostic only. If no positive peak exists, rerun the peak search without the positivity condition. Mark every resulting boundary provisional. This cannot satisfy strict matching. Do not shift or recenter MACD.

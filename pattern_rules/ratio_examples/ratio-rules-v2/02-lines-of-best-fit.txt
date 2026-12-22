@@ -1,0 +1,18 @@
+LINES OF BEST FIT
+
+Input: positive closes P and the caller's interval. Return alpha, beta, RSS, R2 and fitted points. Use the requested x coordinates. For a standalone leg of n>=2 bars set x_i=i/(n-1). For price segments preserve the common x coordinates from the parent window.
+
+y_i=ln(P_i)
+xbar=sum(x)/n, ybar=sum(y)/n
+Sxx=sum((x_i-xbar)^2), Sxy=sum((x_i-xbar)*(y_i-ybar))
+beta=Sxy/Sxx, alpha=ybar-beta*xbar
+f_i=alpha+beta*x_i, fitted_price_i=exp(f_i)
+RSS=sum((y_i-f_i)^2), TSS=sum((y_i-ybar)^2)
+R2=1-RSS/TSS
+
+Reject Sxx=0 or n<2. Constant prices give a horizontal fit with undefined R2 and cannot pass a directional R2 requirement. Include choppy observations. Never remove outliers to improve fit.
+
+Optional lighter line on a log chart
+For ordered extreme indices a<b, u=(t-a)/(b-a).
+line(t)=exp((1-u)*ln(P[a])+u*ln(P[b])) for a<=t<=b.
+This connects actual closing extremes. Keep it distinct from regression. Omit in fit-only mode. Never extend either line outside its interval.

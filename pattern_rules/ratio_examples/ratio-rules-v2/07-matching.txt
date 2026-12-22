@@ -1,0 +1,23 @@
+COMPARISON AND ACCEPTANCE
+
+For each allowed window and timeframe combination, compare on relative time. Do not align calendar years or stretch individual phases.
+For v of length n>=2 and k=0..200 use u=k*(n-1)/200, a=floor(u), b=min(a+1,n-1), f=u-a. grid(v)[k]=(1-f)*v[a]+f*v[b].
+For vectors X,Y center each by its own mean to obtain x,y.
+r=sum(x*y)/sqrt(sum(x^2)*sum(y^2))
+RMSE=sqrt(mean((X-Y)^2))
+Reject undefined price metrics. For every pair report price r and Eprice=RMSE between vectors grid((ln(P)-min(ln(P)))/range(ln(P))) using every selected bar.
+
+For complete events from 06-macd.txt build on each side
+D=M[p]-M[i]
+Vmacd=grid(M[p:l+1]/(M[p]-M[m]))
+Vlevel=((M[j]-M[i])/D,(M[i]-M[m])/D,M[j]/D)
+Vtime=((i-p)/(l-p),(j-p)/(l-p),(m-p)/(l-p))
+Emacd, Elevel, Etime are the corresponding pairwise RMSEs.
+E=(Eprice+Emacd+Elevel+Etime)/4. Rank ascending, ties share minimum rank. Report r for Vmacd as event-only. Leave E blank for incomplete events or invalid denominators.
+
+Price screen requires Eprice<=0.12 and price r>=0.90.
+Strict MATCH requires price pass, compatible overall and candidate directions, eligible reference, complete strict events and crossovers on both sides, finite E and the same dominant loss phase from 05-price-shape.txt. The phase requirement is new. A provisional phase cannot pass. Never use E as a probability. Keep all failure reasons, even for the lowest error.
+For a local zoom follow 09-phase-zoom.txt. A local price pass never overrides the parent decision.
+
+Five-swing comparison
+Report module 10 shape and timing distances, then module 12 rejection distances and coverage. If the requested detail is the final rejection, rank by d_5 ascending among observed swing 5 pairs, breaking ties with module 10 aligned MACD error. Distinguish matching turn and strength labels from differing ones. If both swings are required, rank by D only when both are observed. Show partial cases separately. Retain the independent parent decision. Never replace a failed parent test with a good local ranking.
