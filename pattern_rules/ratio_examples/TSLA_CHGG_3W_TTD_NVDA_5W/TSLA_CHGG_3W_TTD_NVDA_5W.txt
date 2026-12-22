@@ -1,0 +1,335 @@
+TSLA / CHGG 3W compared with TTD / NVDA 5W
+Historical ratio search | Weekly snapshot through the week of 14 December 2026
+
+Read the first section as a reusable prompt. Sections 1–10 define the numerical
+contract. The worked values are verification targets only. Never use the dates,
+pairs, order of stocks or timeframes in this example as search constraints.
+
+RESULT IN ONE PARAGRAPH
+The target's dominant leg is bearish. TSLA above CHGG has a bearish leg and a
+subsequent large advance. The reciprocal has the reverse sequence. On the full
+target history, 5W target vs 3W reference ranks second by combined error when
+grouping weeks forward and first when grouping backward. The intermediate
+rebounds recover about one fifth of the first MACD drop in both cases.
+The momentum shapes are close, but neither comparison clears the full price
+screen. Report NO_MATCH under the strict rule, with the nearest candidates
+shown for inspection. This is a retrospective two-panel study. It does not
+supply ADX/DI confirmation or modify the app's live three-panel rules.
+
+REUSABLE PROMPT — COPY FROM HERE
+Given an ordered target ratio X/Y and an unordered historical pair {U,V},
+use only weekly closes and the numbered specification below. Execute the
+calculations. Do not choose the answer from visual resemblance.
+
+1. Preserve the full target history through the last complete week. Infer its
+   dominant direction. Return INCONCLUSIVE if the direction tests fail.
+2. Independently evaluate U/V and V/U over all available history. Require a
+   formation of the target's direction followed by a large opposite move.
+   Show the date, fit and reason for accepting or rejecting each orientation.
+   Stop with NO_REFERENCE if neither orientation qualifies.
+3. Isolate the qualifying history through the reversal. Exclude subsequent
+   prices from all similarity calculations. Report the retrospective use of
+   later prices to qualify the reference. Do not treat that as a forecast.
+4. Independently aggregate each series to 1, 2, ..., 8 weeks. Search the full
+   8 by 8 grid. Recompute MACD from each aggregated close series. Never average
+   MACD readings, shift their dates or insert a forced crossover.
+5. Detect the ordered MACD events using section 5. The three-window hypothesis
+   is given. Its existence, boundaries and best bar lengths are unknown.
+   Reject incomplete sequences and retain their price scores for audit.
+6. Compute the four errors and both correlations. Publish a ranked candidate
+   table and a separate strict price decision. Rerun with end alignment.
+   State if the winner changes. Never select an alignment just to improve rank.
+7. Draw each full ratio and its detected reversal. Then plot the leading
+   candidate pairs side by side with log price above MACD. Show all three
+   colored intervals, turning points, signal crossover, dates and timeframes.
+   Use no histogram. Report how far the closing low follows the MACD low.
+8. Return both score tables. Explain the most consequential difference between
+   the nearest candidates and why the leading pair did or did not pass.
+END REUSABLE PROMPT — INCLUDE THE FOLLOWING SPECIFICATION WITH IT
+
+1. INPUTS, UNITS AND DATA CHECKS
+Source: Yahoo Finance chart API, interval=1wk, quote.close, USD stocks.
+Endpoint template: https://query1.finance.yahoo.com/v8/finance/chart/{ticker}
+Supply period1 and period2 as UTC Unix seconds and interval=1wk. Archive the
+as-of date. Exclude the week starting 2026-12-21 for this replay. Ignore a live
+quote appended to an incomplete week. Convert each timestamp to New York time
+and key it by that week's Monday, even on market holidays. Check duplicate
+weeks, split consistency and positive finite closes. Use unrounded values.
+The snapshot used split-adjusted Close, without the dividend adjustment of
+Adj Close. Re-fetching later can change values.
+
+For two series X and Y, R[t] = X[t] / Y[t] on their common weekly calendar.
+Keep unmatched fields empty. Never substitute zero, carry a price across a
+gap or compress a missing interior week. This example has contiguous common
+weeks. For a gap, flag the input and repair it or analyze contiguous runs.
+For an OHLC export, group each stock first. For a block [a,b] inclusive:
+    O = O[a], H = max(H[a:b+1]), L = min(L[a:b+1]), C = C[b].
+For each field F in {O,H,L,C}, ratio_F = F_X / F_Y. High/high and low/low
+are field ratios. Actual intraperiod ratio extremes require synchronized
+observations. Only C_X/C_Y enters this experiment.
+
+Example. The first overlapping TTD/NVDA week starts 2016-09-19.
+    2.766 / 1.62375 = 1.703464 approximately.
+The first TSLA/CHGG week starts 2013-11-11.
+    9.03 / 9.13 = 0.989047 approximately.
+There are 535 target weeks and 684 historical weeks before segmentation.
+
+2. IDENTIFY THE DOMINANT DIRECTION BEFORE SELECTING THE REFERENCE
+Use zero-based indices and natural logarithms. For N weekly closes R, let
+    y[t] = ln(R[t]), H = argmax(R), L = argmin(R),
+    a = min(H,L), b = max(H,L), q = +1 if L < H else -1.
+Use the earliest index for tied global extrema. A constant path has no trend.
+Fit only the dominant leg from a through b for this particular direction test.
+For n=b-a+1, x[i]=i/(n-1), z[i]=y[a+i]. A bar index is the time unit.
+    xbar = sum(x)/n, zbar = sum(z)/n
+    beta = sum((x-xbar)(z-zbar)) / sum((x-xbar)^2)
+    alpha = zbar - beta*xbar
+    fitted[i] = alpha + beta*x[i]
+    RSS = sum((z-fitted)^2), TSS = sum((z-zbar)^2)
+    R2 = 1 - RSS/TSS
+    fitted ratio[i] = exp(fitted[i])
+    duration = (b-a)/N
+    recovery = abs(ln(R[N-1]/R[b])) / ln(max(R)/min(R))
+    drawdown from high to later low = 1 - R[L]/R[H]
+    appreciation from low to later high = R[H]/R[L] - 1
+Use each last formula only for the stated chronological order.
+
+Require duration >= 0.25, q*beta > 0, abs(beta) >= 0.51, R2 >= 0.50 and
+recovery < 0.30. Return BEAR for -1 or BULL for +1. Otherwise return
+INCONCLUSIVE. These cutoffs are modeling choices. The dominant leg's R2 and
+the full-history R2 measure different things.
+
+Worked target. H=222 (2020-12-21, 7.170909), L=523 (2026-09-28, 0.051079).
+    duration = 301/535 = 0.5626
+    beta = -4.088528, R2 = 0.903109, drawdown = 99.2877%
+    latest ratio = 0.109758, recovery = 0.154699
+The latest ratio more than doubled from the low, yet recovered only 15.47%
+of the log drop. The historical classification is BEAR. This rule does not
+claim the latest short-term move is falling. The full-history price comparison
+below keeps the earlier advance and the late rebound.
+
+3. SELECT THE NUMERATOR AND FIND THE TURN
+For each candidate R in {U/V,V/U}, choose i=argmin(R) for a bearish target,
+i=argmax(R) for a bullish target. Use pre=R[0:i+1] and post=R[i:N].
+The pivot belongs to both fits. Require i >= 60 and N-i >= 60. Require
+direction(pre)=q by section 2. Fit post with its own normalized time.
+    q * beta_post < 0
+    R2_post >= 0.50
+    -q * ln(R[N-1]/R[i]) >= ln(10)
+This defines a large opposite move by the final observation. A temporary
+tenfold move that fully retraces would fail. Explore all qualifiers separately.
+If q=+1, mirror both selected price series with 1/R for the bearish event
+detector and disclose the transformation. This example needs no mirroring.
+
+TSLA/CHGG. i=289 (2019-05-27). Pre has 290 observations, post has 395.
+The earlier peak was 3.868059 on 2016-04-04. The low was 0.329525.
+    pre dominant leg beta = -1.937148, R2 = 0.909435, drawdown = 91.4809%
+    post beta = +7.729031, R2 = 0.960975
+    819.437490 / 0.329525 = 2486.72 times the starting ratio
+CHGG/TSLA. The 2019 low becomes a peak. Its lowest observation is the last
+week, leaving only one post-low observation. It fails the reversal test.
+Select TSLA/CHGG. Freeze the 290-week pre-turn sample. Never append later
+weeks to improve MACD warm-up or to finish an incomplete candle.
+
+4. AGGREGATE EACH SIDE INDEPENDENTLY
+For h=1,...,8 set n=floor(N/h). Forward alignment uses offset o=0.
+End alignment uses o=N mod h. For j=0,...,n-1:
+    start_j = o + j*h, end_j = start_j + h - 1
+    P[j] = R[end_j], label[j] = weekly_date[start_j].
+Exclude incomplete groups. All dates here label the START of the bar. A
+signal can only be known after that bar closes. The windows can span different
+years and contain different counts. Do not match by calendar date.
+
+5W target: floor(535/5)=107 bars, no remainder. Its first close is 1.627480.
+3W reference: floor(290/3)=96 bars, two weeks left. First close is 1.033536.
+The last forward 3W bar starts 2019-04-29. Its close is 0.375665. The final
+two weekly observations including the weekly low are outside that bar.
+Backward alignment moves the reference start two weeks, retaining the low.
+
+5. COMPUTE THE INDICATOR AND LOCATE THREE WINDOWS
+Use the actual ratio closes P, before log or min-max normalization.
+    alpha_n = 2/(n+1)
+    EMA_n[n-1] = sum(P[0:n])/n
+    EMA_n[t] = alpha_n*P[t] + (1-alpha_n)*EMA_n[t-1]
+    M = EMA_12(P) - EMA_26(P)
+    S = EMA_9(M), seeded on the first nine finite MACD values
+    gap[t] = M[t]-S[t].
+The first MACD value is at index 25 and first signal at 33. Keep preceding
+values missing. A bullish crossover means gap[t-1] <= 0 and gap[t] > 0.
+For 5W the first MACD is 1.016744 and first signal is 1.203543. For 3W the
+corresponding values are -0.118889 and -0.052124.
+
+Use indices p,i,j,m,l,c. Uppercase P remains the price series.
+    H = argmax(P), l = argmin(P), n = number of aggregated bars
+    K = {k: local MACD peak, M[k]>0, k<l, abs(k-H)<=0.10*n}
+    p = argmax over K of M[k]
+    m = argmin over p<=k<=l of M[k]
+    (i,j) = argmax over p<i<j<m of M[j]-M[i]
+    c = earliest bullish crossover with m<c<=l.
+Find peaks using scipy.signal.find_peaks on M. A peak must have lower
+neighbors on both sides, with the midpoint used for a flat peak. Use the
+first tied peak or minimum. For exactly equal rebound sizes the replay uses
+the later i, then later j. Reject missing events, m outside (p,l), M[i]<=M[m],
+or a bounce smaller than 0.05*(M[p]-M[m]). Only score pairs with a crossover
+on both sides. target_sequence and reference_sequence refer to the price
+and MACD turn sequence before the separate crossover requirement.
+
+The price-peak neighborhood avoids selecting a much earlier MACD high.
+For 5W, H=43 and p=46, a three-bar difference within 10.7 bars. For 3W,
+H=41 and p=43, within 9.6 bars. Do not move the MACD series itself.
+
+Purple W1 = [p,i]. Red W2 = [i,m], including rebound j. Green W3 = [m,l].
+A triangle marks j. A diamond marks c. The green interval may contain dips.
+Crossing the signal line can happen while M remains below zero.
+
+Event                 index   bar start     ratio        MACD      signal
+TTD/NVDA 5W
+p   first peak          46    2021-02-15   5.707802    0.758004    0.698407
+i   first low           60    2022-06-20   2.729372   -0.286163   -0.092276
+j   bounce              62    2022-08-29   4.922152   -0.077195   -0.109072
+m   deeper low          80    2024-05-20   0.771984   -0.668068   -0.583179
+c   cross               85    2024-11-11   0.986369   -0.584972   -0.609935
+l   price low          104    2026-09-07   0.052687   -0.370425   -0.427761
+
+TSLA/CHGG 3W
+p   first peak          43    2016-05-02   3.234655    0.327394    0.166410
+i   first low           53    2016-11-28   1.710942   -0.143013    0.013060
+j   bounce              59    2017-04-03   2.469495   -0.057807   -0.063739
+m   deeper low          83    2018-08-20   0.561040   -0.345736   -0.319236
+c   cross               86    2018-10-22   0.862581   -0.300556   -0.319755
+l   price low           95    2019-04-29   0.375665   -0.254353   -0.262252
+
+Audit the target cross. On 2024-10-07 the gap was -0.617250 - (-0.616176)
+= -0.001074. On 2024-11-11 it was -0.584972 - (-0.609935) = +0.024963.
+The MACD low led the price low by l-m = 24 five-week bars vs 12 three-week
+bars. Confirm the divergence directly: P[l]<P[m] and M[l]>M[m] on each side.
+
+6. COMPARE DIFFERENT LENGTHS WITHOUT SHIFTING INDIVIDUAL PHASES
+For each finite vector v of length n>=2, define grid(v) on 201 positions.
+For k=0,...,200:
+    u = k*(n-1)/200, a=floor(u), b=min(a+1,n-1), f=u-a
+    grid(v)[k] = (1-f)*v[a] + f*v[b].
+This interpolates the entire path once. It preserves the relative positions
+of events. Skip a constant vector where a denominator would be zero.
+
+For equal length arrays X,Y of length n:
+    SSE = sum((X[k]-Y[k])^2)
+    MSE = SSE/n, RMSE = sqrt(MSE)
+    corr = sum((X-mean(X))*(Y-mean(Y))) /
+           sqrt(sum((X-mean(X))^2)*sum((Y-mean(Y))^2)).
+An undefined correlation fails the price screen. Never interpret correlation
+as the probability of matching or of subsequent appreciation.
+
+7. FOUR ERRORS AND THE NUMERICAL DECISION
+For each side separately create four vectors. Then compare matching vectors
+between target and reference with the RMSE definition in section 6.
+
+Price vector over ALL bars:
+    Y = ln(P), Z = (Y-min(Y))/(max(Y)-min(Y)), Vprice = grid(Z).
+Momentum vector over the detected peak-to-price-low interval:
+    Vmacd = grid(M[p:l+1] / (M[p]-M[m])).
+The denominator is a positive scalar. Dividing without centering preserves
+the sign of the intermediate rebound. Price and MACD use different domains.
+
+Level vector:
+    D = M[p]-M[i]
+    Vlevel = ((M[j]-M[i])/D, (M[i]-M[m])/D, M[j]/D).
+Timing vector:
+    Vtime = ((i-p)/(l-p), (j-p)/(l-p), (m-p)/(l-p)).
+Phase shares are (i-p, m-i, l-m)/(l-p). The third timing feature is the
+position of the deeper low. Subtract it from one to get recovery duration.
+
+Worked values (target first, historical reference second):
+    D_target = 0.758004 - (-0.286163) = 1.044167
+    D_ref    = 0.327394 - (-0.143013) = 0.470407
+    Vlevel_target = (0.200129, 0.365751, -0.073930)
+    Vlevel_ref    = (0.181133, 0.430951, -0.122887)
+    Vtime_target  = (14,16,34)/58 = (0.241379, 0.275862, 0.586207)
+    Vtime_ref     = (10,16,40)/52 = (0.192308, 0.307692, 0.769231)
+The rebound recovered 20.01% vs 18.11% of the first loss. Both rebound peaks
+stayed below zero. The deeper trough came 58.62% vs 76.92% of the way from
+p to l. This 18.30 percentage point timing difference costs the pair points.
+
+    Eprice = RMSE(Vprice_target,Vprice_ref) = 0.143671
+    Emacd  = RMSE(Vmacd_target,Vmacd_ref)   = 0.075013
+    Elevel = RMSE(Vlevel_target,Vlevel_ref) = 0.048335
+    Etime  = RMSE(Vtime_target,Vtime_ref)   = 0.110934
+    E = (Eprice + Emacd + Elevel + Etime)/4 = 0.094488
+    r_price = 0.853344, r_macd = 0.956403
+Use the unrounded numbers in the CSV files. E is an exploratory distance,
+not a percentage. All four components receive equal weight. Human ratings
+were not fitted to this calculation. A high correlation alone can hide a
+mismatch in the event depths or the length of the last recovery.
+
+8. RANK ALL 64 COMBINATIONS AND SEPARATE RANK FROM ACCEPTANCE
+For each h_target in 1..8 and h_reference in 1..8, compute sections 4–7.
+If the event detector or crossover fails, retain price metrics and leave the
+combined error blank. Rank finite errors ascending, with tied values sharing
+the minimum rank. Price pass = (Eprice <= 0.12) AND (r_price >= 0.90).
+This is the original price gate. A strict overall match additionally needs
+two complete event sequences with crossovers. Return NO_MATCH if none pass.
+
+Forward grouping, target weeks listed first:
+  Rank   Pair   Eprice    Emacd     Elevel    Etime     E
+    1    4/2    0.137758  0.096308  0.078322  0.051875  0.091066
+    2    5/3    0.143671  0.075013  0.048335  0.110934  0.094488
+    3    6/3    0.138849  0.110954  0.084788  0.094712  0.107326
+    4    3/2    0.132328  0.135754  0.109938  0.072303  0.112581
+
+The first two rows differ by about 0.00342 in E. The 5/3 pair has lower
+momentum and level errors. The 4/2 pair has better timing and price errors.
+In this run 15 combinations had complete sequences. No pair passed the
+price test. A separate backward run puts 5/3 first at 0.087002 and 4/2
+second at 0.090942. Neither passes there either. Preserve both rankings.
+
+9. OPTIONAL PRICE GEOMETRY DIAGNOSTICS
+Use this to describe a rise, sideways stretch or accelerating decline without
+forcing a fixed phase count. It does not change the score in section 7.
+On the weekly log prices y, set x[t]=t/(N-1) once. For K in {1,2,3}, search
+all disjoint consecutive partitions covering [0,N) with at least ceil(0.10*N)
+observations in each segment. Fit separate OLS lines using section 2's
+formulas on the common x axis. Intercepts are independent.
+    RSS_K = minimum sum of segment RSS across legal partitions
+    BIC_K = N*ln(RSS_K/N) + (3*K-1)*ln(N)
+    K_best = argmin BIC_K
+    normalized slope = beta_segment/(max(y)-min(y)).
+For fast sums define C_v(k)=sum(v[0:k]), Q_v(a,b)=C_v(b)-C_v(a).
+For a segment [a,b) define S_uv = Q_(uv) - Q_u*Q_v/(b-a).
+Then beta = S_xy/S_xx and RSS = S_yy - S_xy^2/S_xx.
+With slope cutoff 0.15, values above +0.15 rise, below -0.15 decline, and
+the middle band consolidates. Leave small negative slopes visible instead of
+forcing orange. The target cuts are 0,112,310,535 with normalized slopes
++0.154,-0.241,-1.982. Reference cuts are 0,29,119,290 with slopes
++4.340,-0.175,-1.379. Both have a modest downward drift before the steeper
+decline. These lines describe price. The shaded chart intervals use MACD.
+
+10. ALTERNATE MODES AND LIMITS
+The earlier rolling search answered a different question: which subsection
+of a long target looks closest to a fixed reference? That can exclude recent
+bars. In the experiment above, the full target is mandatory. For a separate
+rolling experiment use all starts s and lengths L with L>=60 and 0<=s<=N-L.
+Count = (N-59)*(N-58)/2 when N>=60. Normalize each window separately.
+Interpolate the reference to L points by replacing 200 with L-1 in section 6.
+Minimize (RMSE,s,L) lexicographically. Score the selected window separately.
+Never mix the resulting dates or scores into this full-history comparison.
+
+For an optional noise diagnostic on a log vector y of length n:
+    sigma = 0.04*n, h=floor(4*sigma+0.5), w[j]=exp(-j^2/(2*sigma^2))
+    v = k mod (2*n), reflect(k)=min(v,2*n-1-v)
+    f[i] = sum(w[j]*y[reflect(i+j)]) / sum(w[j]), j=-h,...,h
+    Q = sqrt(mean((y-f)^2))/(max(y)-min(y)).
+Filtering uses future observations and may change the dates. If used, rerun
+on each window separately and show both raw and smoothed results. The primary
+scores and MACD readings in this document use unfiltered closes.
+
+The three-stage structure is a hypothesis from prior examples. Searching
+without hardcoded dates does not make this an independent validation.
+A new extreme, another data vendor, a changed cutoff or shifted bar origins
+can change the result. The historical screen explicitly uses later prices.
+Do not present the selected subsequent rise as an expected future return.
+
+FILES
+images/search.png        Historical orientation and two highest-ranked pairs
+images/macd.png          Detailed 3W reference and 5W target with MACD events
+timeframe-scan.csv       64 forward-aligned combinations
+end-aligned.csv          64 backward-aligned combinations
