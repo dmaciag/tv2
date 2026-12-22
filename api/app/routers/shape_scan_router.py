@@ -28,7 +28,7 @@ from app.shapes.stocks import STOCKS
 
 router = APIRouter(prefix="/api/shape-scan", tags=["shape scan"])
 
-EXAMPLES = Path(__file__).resolve().parents[3] / "pattern_rules" / "images_labeled"
+EXAMPLES = Path(__file__).resolve().parents[1] / "shapes" / "example_images"  # the labeled screenshots
 
 
 def get_shape_scan_service(symbols: SymbolService = Depends(get_symbol_service)) -> ShapeScanService:
