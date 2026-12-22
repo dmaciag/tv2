@@ -232,7 +232,6 @@ export function ShoesPage({ theme, patternSettingsVersion }: Props) {
   return (
     <section className="shoes-page">
       <header>
-        <h2>Shoes</h2>
         <div className="shoe-tabs" role="tablist" aria-label="Shoes">
           {(['run', 'saved'] as const).map((t) => (
             <button

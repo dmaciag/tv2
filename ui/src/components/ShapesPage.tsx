@@ -319,7 +319,6 @@ export function ShapesPage({ theme }: Props) {
   return (
     <section className="shapes-page">
       <header>
-        <h2>Shapes</h2>
         <button type="button" className="shape-button" onClick={() => setShowSaved(true)}>
           Show saved runs ({saved.length})
         </button>

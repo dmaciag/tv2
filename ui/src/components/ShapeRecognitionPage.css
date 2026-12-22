@@ -3,7 +3,7 @@
   flex-direction: column;
   gap: 10px;
   box-sizing: border-box;
-  height: 100vh;
+  height: calc(100vh - var(--nav-height));
   padding: 12px;
   text-align: left;
   font-size: 14px;

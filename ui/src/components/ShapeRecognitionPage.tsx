@@ -292,7 +292,6 @@ export function ShapeRecognitionPage({ theme }: Props) {
   return (
     <div className="shape-recognition">
       <header>
-        <h2>Recognize</h2>
         <label
           className="recognition-historical"
           title="Off: one numerator (or a composite of two) and the shape forming now. On: every numerator picked, each on its own, looking for the shapes at the start of each chart, before its boom."

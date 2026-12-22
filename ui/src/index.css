@@ -50,6 +50,7 @@
 }
 
 #root {
+  --nav-height: 40px;
   width: 100%;
   text-align: center;
   min-height: 100svh;
