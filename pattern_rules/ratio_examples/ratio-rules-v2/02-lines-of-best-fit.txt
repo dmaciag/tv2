@@ -1,3 +1,6 @@
+TV2 FIVE-SWING MODE   |   2.1
+In the five-swing chart fit original log prices independently over start to p0, p0 to p1, p1 to p4 and p4 to p5, inclusive. Do not extend the last fit over subsequent closes. Numerical regression colors are descriptive.
+
 LINES OF BEST FIT
 
 Input: positive closes P and the caller's interval. Return alpha, beta, RSS, R2 and fitted points. Use the requested x coordinates. For a standalone leg of n>=2 bars set x_i=i/(n-1). For price segments preserve the common x coordinates from the parent window.

@@ -1,3 +1,6 @@
+TV2 FIVE-SWING MODE   |   2.1
+FIVE_SWING_MATCH is a separate acceptance rule. The three-phase crossover and price screen above remain separate weekly diagnostics. Require 03–05, 10 and a qualifying swing 5 sharp stall from 11–12 on both sides. The full suffix versus full pre-turn reference must have normalized log-price RMSE <= 0.16 and price r >= 0.84. Also require aligned MACD RMSE <= 0.25 and d5 <= 0.18. All thresholds are inclusive modeling choices calibrated on this case. Select the least price error among passing starts per reference, earliest on ties. Report E as mean of full-window price, aligned MACD, pivot height and duration RMSEs. Rank the five-swing references by d5 and display three independently of weekly hits. No weekly strict pass is implied.
+
 COMPARISON AND ACCEPTANCE
 
 For each allowed window and timeframe combination, compare on relative time. Do not align calendar years or stretch individual phases.

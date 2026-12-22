@@ -1,3 +1,6 @@
+TV2 FIVE-SWING MODE   |   2.1
+A child pattern can be measured on the complete selected comparison without a separate cropped zoom. In automatic five-swing detection, never substitute a historical child interval for the latest weekly close.
+
 NESTED COMPARISON WITHIN ONE PARENT PHASE
 
 Use only when asked to inspect a named section. Keep the complete parent chart and its decision unchanged. Freeze the requested interval from 06-macd.txt before viewing intraday scores. Record parent timeframe, phase number and boundaries. For daily or multi-day parents use both boundary closing dates as inclusive whole sessions by default. Disclose this convention.

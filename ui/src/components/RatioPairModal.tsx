@@ -74,13 +74,21 @@ function SideChart({ side }: { side: PairSide }) {
     <figure className="pair-side">
       <figcaption>
         <strong>{side.name}</strong>
-        <span className="pair-tf">{side.weeks}W</span>
+        <span className="pair-tf">{side.timeframe ?? `${side.weeks}W`}</span>
         <span>
           {n} bars · {day(side.times[0])} – {day(side.times[n - 1])}
           {side.mirrored && ' · shown as 1/R'}
         </span>
       </figcaption>
-      <svg viewBox={`0 0 ${W} ${height}`} role="img" aria-label={`${side.name} ${side.weeks}W price and MACD`}>
+      <svg viewBox={`0 0 ${W} ${height}`} role="img" aria-label={`${side.name} ${side.timeframe ?? side.weeks + 'W'} price and MACD`}>
+        {side.swings.slice(1).map((end, k) => {
+          const start = side.swings[k]
+          const color = k % 2 === 0 ? '#ff7584' : '#52dbbc'
+          return <g key={k}>
+            <rect x={x(start)} y={macdTop} width={x(end)-x(start)} height={MACD_H} fill={color} opacity={0.11} />
+            <text x={(x(start)+x(end))/2} y={macdTop+14} fill={color} textAnchor="middle">{k+1}</text>
+          </g>
+        })}
         {e &&
           WINDOWS.map((w, k) => {
             const a = e[w.from]
@@ -110,6 +118,17 @@ function SideChart({ side }: { side: PairSide }) {
         <rect x={PAD.left} y={macdTop} width={inner} height={MACD_H} className="pair-frame" />
 
         <path d={line(side.measured, x, yPrice)} className="pair-price" />
+        {side.price_pivots.length === 6 && [0, side.price_pivots[0], side.price_pivots[1], side.price_pivots[4]].map((start, k) => {
+          const end = side.price_pivots[[0,1,4,5][k]]
+          if (end <= start) return null
+          const values = logs.slice(start, end+1)
+          const mid = (end-start)/2
+          const mean = values.reduce((a, b) => a+b, 0) / values.length
+          const slope = values.reduce((a, b, i) => a+(i-mid)*(b-mean), 0) /
+            values.reduce((a, _, i) => a+(i-mid)**2, 0)
+          return <line key={k} x1={x(start)} x2={x(end)} y1={yPrice(Math.exp(mean-mid*slope))}
+            y2={yPrice(Math.exp(mean+mid*slope))} stroke={['#52dbbc','#ff7584','#ffb556','#ff7584'][k]} strokeWidth={2.5} />
+        })}
         {priceTicks.map((v) => (
           <text key={v} x={W - PAD.right + 4} y={yPrice(v) + 4} className="pair-axis">
             {fmt(v)}
@@ -120,6 +139,11 @@ function SideChart({ side }: { side: PairSide }) {
         <line x1={PAD.left} x2={PAD.left + inner} y1={yMacd(0)} y2={yMacd(0)} className="pair-zero" />
         <path d={line(side.signal, x, yMacd)} stroke={SIGNAL_COLOR} className="pair-macd" />
         <path d={line(side.macd, x, yMacd)} stroke={MACD_COLOR} className="pair-macd" />
+        {side.rejection != null && (
+          <circle cx={x(side.rejection)} cy={yMacd(m[side.rejection]!)} r={7} fill="none" stroke="#ff2436" strokeWidth={3}>
+            <title>Swing 5 rejection · {day(side.times[side.rejection])}</title>
+          </circle>
+        )}
         {[mLo, 0, mHi].map((v) => (
           <text key={v} x={W - PAD.right + 4} y={yMacd(v) + 4} className="pair-axis">
             {fmt(v)}
@@ -152,7 +176,9 @@ function SideChart({ side }: { side: PairSide }) {
           </text>
         ))}
       </svg>
-      {e ? (
+      {side.rejection != null ? (
+        <p>Rejection {day(side.times[side.rejection])} · confirmed {day(side.times[side.rejection + 1])}</p>
+      ) : e ? (
         <dl className="pair-facts">
           <div>
             <dt>▲ Bounce</dt>
@@ -217,10 +243,10 @@ export function RatioPairModal({ row, onClose }: Props) {
             <span>timing {row.timing_error.toFixed(4)}</span>
             <span>price r {row.price_r.toFixed(3)}</span>
             <span>MACD r {row.macd_r.toFixed(3)}</span>
-            <span className={row.strict_match ? 'pair-pass' : 'pair-fail'}>{row.strict_match ? 'MATCH' : 'NO_MATCH'}</span>
+            {row.mode === 'five_swing' ? <span className="pair-pass">Five-swing match · rejection error {row.rejection_error?.toFixed(4)}</span> : <span className={row.strict_match ? 'pair-pass' : 'pair-fail'}>{row.strict_match ? 'MATCH' : 'NO_MATCH'}</span>}
           </div>
           <div className="pair-legend">
-            {WINDOWS.map((w, k) => (
+            {row.mode === 'five_swing' ? <span>1–5 MACD swings · red circle marks the failed recovery</span> : WINDOWS.map((w, k) => (
               <span key={w.label} style={{ color: w.color }}>
                 {k + 1} {w.label}
               </span>
@@ -242,7 +268,7 @@ export function RatioPairModal({ row, onClose }: Props) {
               <SideChart side={chart.historical} />
             </div>
             <div>
-              <h4>Current · the whole history</h4>
+              <h4>Current · {row.mode === 'five_swing' ? 'through the latest completed week' : 'the whole history'}</h4>
               <SideChart side={chart.current} />
             </div>
           </div>

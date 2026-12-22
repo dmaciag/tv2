@@ -1,0 +1,14 @@
+TV2 RECOGNIZE   |   2.1   |   RUN BOTH FORMATIONS
+
+Read 00-general.txt and use modules 01–12 by task. Always distinguish the legacy weekly grid from the five-swing comparison. Use real unrounded closes. Never look up a stored result by ticker. Do not allow either template to suppress the other. This prompt coordinates the analysis. The deployed service computes the numeric decisions directly.
+
+1. Enumerate every ordered historical ratio and current numerator over each allowed basket of one or two other stocks. For two denominators use X/sqrt(Y*Z). Report missing input separately. A failed weekly reversal is not a reason to skip a session reference.
+2. Keep the existing weekly comparison and strict gate intact. Record the weekly outcome separately. Independently run FIVE_SWING_MATCH as follows.
+3. For the history use one close per completed US session (8H reset at each open). Use the entire common session history. Require a qualifying BEAR followed by an advance of at least 10x using module 04 with session units. Cut at the low before computing MACD. The final reference swing is provisional at this boundary.
+4. Build the 1W target from daily closes and require a full-history BEAR and the latest completed week. Compute MACD once before testing every suffix of at least 60 bars. Never drop the final week or re-seed at the moving start.
+5. Apply the independent five-swing rules in 07 to each suffix. Require the price and MACD pivot patterns in 10, divergence and middle peaks, then the sharp stall under the signal in swing 5 using 11 and 12. Pick the sharp stall nearest 70% in each window. Incomplete swing 1 signal coverage does not veto swing 5. Record missing coverage.
+6. For each eligible reference return the passing suffix with minimum full-window price RMSE. Order the five-swing hits by rejection distance, retaining up to three per target in their own list. Display 8H on the left, 1W on the right and the failed recoveries in red. A five-swing hit does not assert a weekly strict pass. Report an empty branch if no candidate passes.
+7. Verify the run with replay_app.py and app-results.csv. Never use expected dates or tickers as search inputs beyond the user-selected universes.
+
+Reproduction request
+Historical choices SNDK, RKLB. Current numerator TTD. Denominators GTLB, DUOL. Use the supplied sessions.csv and weekly.csv to replay the snapshot ending in the week of December 14, 2026. With fresh inputs recompute all decisions.

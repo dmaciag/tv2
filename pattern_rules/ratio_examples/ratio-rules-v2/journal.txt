@@ -1,0 +1,6 @@
+2.1   Recognize integration
+The original app compared only weekly bars and skipped references without 60 pre-turn weeks. It also required the older three-phase crossover. A session reference can have enough sessions while failing the weekly test. Both branches now run independently. The five-swing path is retrospective and its thresholds were selected on this example. Test other formations before generalizing.
+
+The original example.csv records the chart inputs. Its weekly vendor bars and hourly-derived reference differ from the daily-close series consumed by TV2. Keep those files for the original drawing. sessions.csv and weekly.csv reproduce the application snapshot using Yahoo daily closes. The latter records the final daily close of each week per ticker keyed by Monday. The former includes all common sessions, including the earlier February observations in the daily feed. Later prices only qualify the historical reversal. Use app-results.csv for the resulting positions and errors. Both runs identify July 11, 2025 and the week of July 27, 2026. Relative positions and scores differ.
+
+The five-swing mode is limited to a bearish 1W target and a session-based 8H history. It does not create an extended-hours candle. A live scan can produce different hits as new bars arrive.

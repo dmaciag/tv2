@@ -1,3 +1,6 @@
+TV2 FIVE-SWING MODE   |   2.1
+For five-swing detection use the last daily close per UTC Monday week for every target leg. Require the Monday immediately preceding this week's Monday. Use one completed US session per 8H historical bar, aligned by date. Reject mismatched session calendars after common listing. Warm up indicators before moving the target start.
+
 DATA, AGGREGATION AND THE FIXED TARGET END
 
 Input: ordered tickers or a ratio export, cutoff, exchange calendar, base interval and desired multiples h. Output: original ratio, bar starts and ends, valid windows and audit status.

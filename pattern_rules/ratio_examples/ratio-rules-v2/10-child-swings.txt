@@ -1,3 +1,6 @@
+TV2 FIVE-SWING MODE   |   2.1
+For five-swing detection insist on the ordered signs minus, plus, minus, plus, minus in both channels. Allow incomplete warm-up before the first finite MACD. When a pivot touches a sample boundary it is provisional. Use the actual observed value.
+
 10   CHILD SWINGS IN PRICE AND MACD
 Use after the parent windows are frozen and MACD is computed (01, 06). For the five-swing template this module supplies an additional descriptive comparison for 07 and 08. It never changes the parent endpoint, trend direction or strict match result. The five swings are a candidate template, not an assertion about every formation.
 

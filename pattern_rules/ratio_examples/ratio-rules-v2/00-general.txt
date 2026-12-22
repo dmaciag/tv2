@@ -1,3 +1,6 @@
+TV2 FIVE-SWING MODE   |   2.1
+Run mega-prompt.txt for TV2. The five-swing branch is independent. A weekly NO_REFERENCE or missing legacy crossover cannot stop that branch. Keep separate outcomes. See journal.txt for data provenance.
+
 RATIO PATTERN ANALYSIS  |  2.0  |  START HERE
 
 Give this folder to the model. Read this file first. Load the named modules for the requested task. If a required module is missing, name it and stop that task. Do not invent its settings.

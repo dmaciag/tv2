@@ -17,6 +17,9 @@ export interface RatioMatchOptions {
 
 /** One current ratio against one historical ratio, at the bar sizes with the lowest mean error. */
 export interface RatioMatchRow {
+  mode: 'weekly' | 'five_swing'
+  rejection_error: number | null
+  target_start: number | null
   target: string
   target_numerator: string
   target_denominators: string[]
@@ -69,6 +72,10 @@ export interface RatioMatchStep {
 export type EventKey = 'p' | 'i' | 'j' | 'm' | 'c' | 'l'
 
 export interface PairSide {
+  timeframe: string | null
+  swings: number[]
+  price_pivots: number[]
+  rejection: number | null
   name: string
   weeks: number
   mirrored: boolean
@@ -112,6 +119,7 @@ export const ratioMatchApi = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
+        mode: row.mode,
         target_numerator: row.target_numerator,
         target_denominators: row.target_denominators,
         reference_numerator: row.reference_numerator,

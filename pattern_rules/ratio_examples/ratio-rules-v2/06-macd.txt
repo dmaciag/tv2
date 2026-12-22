@@ -1,3 +1,6 @@
+TV2 FIVE-SWING MODE   |   2.1
+Use this module's EMA initialization for both branches. The five-swing path uses 10–12 instead of requiring p,i,j,m,l,c from the three-phase template. An early warm-up gap may obscure swing 1. Require finite MACD and signal values at the final approach and confirmation.
+
 MACD EVENTS
 
 Use raw positive ratio closes Q=P for bearish comparisons. For a bullish comparison use Q=1/P on both sides before calculating the detector and disclose it. Plot original price. Never invert only one side.

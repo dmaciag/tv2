@@ -6,6 +6,7 @@ import {
   themeQuartz,
   type ColDef,
   type ICellRendererParams,
+  type ValueFormatterParams,
 } from 'ag-grid-community'
 import { AgGridReact } from 'ag-grid-react'
 import {
@@ -100,7 +101,7 @@ interface Props {
 /**
  * Left, the historical tickers: every ratio of one of them over one or two of the others is a reference, if it formed
  * a direction and then reversed it. Right, the current ratios: each numerator over one or two denominators. Each
- * current ratio is compared with each reference over its full history, on every pair of 1 to 8 week bars.
+ * current ratio is checked against weekly references and qualifying session reversals.
  */
 export function RatioMatchPage({ theme }: Props) {
   const [options, setOptions] = useState<RatioMatchOptions | null>(null)
@@ -167,7 +168,7 @@ export function RatioMatchPage({ theme }: Props) {
         headerName: 'Historical',
         children: [
           { field: 'reference', headerName: 'Ratio', minWidth: 190, flex: 1.6, pinned: 'left' },
-          { field: 'reference_tf', headerName: 'TF', width: 70, valueFormatter: weeks },
+          { field: 'reference_tf', headerName: 'TF', width: 70, valueFormatter: (p: ValueFormatterParams<RatioMatchRow, number>) => p.data?.mode === 'five_swing' ? '8H' : weeks(p) },
         ],
       },
       {
@@ -177,6 +178,12 @@ export function RatioMatchPage({ theme }: Props) {
           { field: 'target_tf', headerName: 'TF', width: 70, valueFormatter: weeks },
         ],
       },
+      {
+        colId: 'formation', headerName: 'Formation', width: 164,
+        valueGetter: (p) => p.data?.mode === 'five_swing' ? 'Five-swing match' : 'Weekly scan',
+        headerTooltip: 'Five-swing matches use the 8H session and 1W comparison with a sharp final rejection.',
+      },
+      { field: 'rejection_error', headerName: 'Swing 5', width: 104, valueFormatter: error4 },
       { field: 'direction', headerName: 'Direction', width: 100, headerTooltip: 'Of the current ratio’s dominant leg' },
       {
         field: 'mean_error',
@@ -184,7 +191,7 @@ export function RatioMatchPage({ theme }: Props) {
         width: 95,
         sort: 'asc',
         valueFormatter: error4,
-        headerTooltip: 'Mean of the four errors. A distance, not a percentage: lower is closer',
+        headerTooltip: 'Mean of four distances within each formation type. Compare like formations only.',
       },
       {
         headerName: 'Errors',
@@ -199,24 +206,24 @@ export function RatioMatchPage({ theme }: Props) {
       { field: 'macd_r', headerName: 'MACD r', width: 90, valueFormatter: r3 },
       {
         field: 'price_pass',
-        headerName: 'Price gate',
+        headerName: 'Weekly gate',
         width: 105,
         cellDataType: 'boolean',
-        headerTooltip: 'Price error at most 0.12 and price r at least 0.90, at these bar sizes',
+        headerTooltip: 'Legacy thresholds only. Five-swing eligibility is shown under Formation.',
       },
       {
         colId: 'strict_match',
         headerName: 'Strict',
         width: 115,
         cellDataType: 'text',
-        valueGetter: (p) => (p.data ? (p.data.strict_match ? 'MATCH' : 'NO_MATCH') : ''),
+        valueGetter: (p) => (p.data ? (p.data.mode === 'five_swing' ? '—' : p.data.strict_match ? 'MATCH' : 'NO_MATCH') : ''),
         headerTooltip: 'Some pair of bar sizes passes the price gate with complete MACD sequences on both sides',
       },
       {
         field: 'complete_pairs',
         headerName: 'Complete',
         width: 100,
-        valueFormatter: (p) => (p.value == null ? '' : `${p.value} of 64`),
+        valueFormatter: (p) => (p.data?.mode === 'five_swing' || p.value == null ? '' : `${p.value} of 64`),
         headerTooltip: 'Pairs of bar sizes with complete MACD sequences and crossovers on both sides',
       },
       {
@@ -326,8 +333,7 @@ export function RatioMatchPage({ theme }: Props) {
           {run.running ? 'Stop' : 'Run'}
         </button>
         <span className="recognition-for">
-          Running for: {referenceCount} historical × {currentCount.toLocaleString()} current ratios · bars of 1 to 8
-          weeks on each side
+          Search: {referenceCount} historical × {currentCount.toLocaleString()} current ratios · 1–8W grid plus 8H session vs 1W five-swing matches
         </span>
         {run.total > 0 && (
           <span>
@@ -367,7 +373,7 @@ export function RatioMatchPage({ theme }: Props) {
       )}
       {run.errors.length > 0 && (
         <details className="recognition-error">
-          <summary>{run.errors.length.toLocaleString()} notes: tickers and historical ratios left out</summary>
+          <summary>{run.errors.length.toLocaleString()} notes about market data and weekly eligibility</summary>
           {run.errors.slice(0, 200).map((e, k) => (
             <div key={k}>
               {e.name}: {e.message}
@@ -382,7 +388,7 @@ export function RatioMatchPage({ theme }: Props) {
           theme={gridTheme}
           rowData={NO_ROWS}
           columnDefs={columnDefs}
-          getRowId={(p) => `${p.data.target}|${p.data.reference}`}
+          getRowId={(p) => `${p.data.mode}|${p.data.target}|${p.data.reference}`}
           defaultColDef={DEFAULT_COLUMN}
           onRowDoubleClicked={(e) => e.data && setOpen(e.data)}
           overlayNoRowsTemplate="Pick historical tickers on the left and current ones on the right, then press Run. Double-click a row to see both charts."

@@ -1,3 +1,6 @@
+TV2 FIVE-SWING MODE   |   2.1
+The five-swing branch requires BEAR on the full weekly target, the selected suffix and the pre-turn historical session series. Apply the existing thresholds unchanged on each series. Do not promote either middle rebound to a separate bull.
+
 DOMINANT BULL OR BEAR
 
 Input: N positive closes P in original orientation. Output: direction, extreme dates, diagnostics and failed tests. Use 02-lines-of-best-fit.txt.

@@ -1,5 +1,7 @@
 # Ratio examples: the historical ratio match
 
+See [ratio-rules-v2](ratio-rules-v2/README.md) for the additional five-swing match on 8H sessions against a 1W target. The weekly grid described below remains available.
+
 The Recognize page compares current ratios with historical ones. The rules are the numbered specification in
 [TSLA_CHGG_3W_TTD_NVDA_5W.txt](TSLA_CHGG_3W_TTD_NVDA_5W/TSLA_CHGG_3W_TTD_NVDA_5W.txt). The API implements them
 exactly and reproduces its worked numbers: TTD/NVDA 5W against TSLA/CHGG 3W gives E = 0.094488, and the forward

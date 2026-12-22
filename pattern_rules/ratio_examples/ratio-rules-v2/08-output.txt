@@ -1,3 +1,6 @@
+TV2 FIVE-SWING MODE   |   2.1
+Label the result Five-swing match. The historical TF is 8H session, current TF is 1W. Show the entire selected suffix including follow-through, five numbered MACD intervals and the selected swing 5 attempt in bright red on both charts. Label confirmation one bar later.
+
 CHARTS AND AUDIT
 
 Show historical on the left and target on the right. Label symbols, dates, bar sizes, source, alignment and transformations. Plot log price above MACD with separate scales. Use green, orange and red price fits, plus optional translucent extreme connectors from 02-lines-of-best-fit.txt. Use blue MACD and orange signal without histogram. Shade W1 purple, W2 red, W3 green. Mark j by a triangle and c by a diamond. Mark provisional windows clearly.

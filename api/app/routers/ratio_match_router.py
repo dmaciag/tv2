@@ -11,7 +11,7 @@ from app.shape_recognition.stocks import STOCKS
 router = APIRouter(prefix="/api/ratio-match", tags=["ratio match"])
 
 # The historical side: the tickers whose ratios formed a direction and reversed it.
-HISTORICAL = ["TSLA", "CHGG", "NVDA", "APP", "AMZN"]
+HISTORICAL = ["TSLA", "CHGG", "NVDA", "APP", "AMZN", "SNDK", "RKLB"]
 # The current side's numerators. Figma trades as FIG, Salesforce as CRM.
 NUMERATORS = ["TEAM", "CHGG", "GTLB", "TTD", "FIG", "FVRR", "TSLA", "AMZN", "CRM"]
 
@@ -59,7 +59,7 @@ def pair(data: PairRequest, service: PatternRecognitionService = Depends(get_ser
         return service.pair(
             (data.target_numerator, tuple(data.target_denominators)),
             (data.reference_numerator, tuple(data.reference_denominators)),
-            data.target_tf, data.reference_tf, data.end_aligned,
+            data.target_tf, data.reference_tf, data.end_aligned, data.mode,
         )  # fmt: skip
     except ValueError as err:
         raise HTTPException(status_code=422, detail=str(err)) from err

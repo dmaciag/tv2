@@ -1,4 +1,6 @@
-"""Which historical ratio the current ratios look like: the full-history, two-panel comparison.
+"""The weekly grid and the separate session-to-week five-swing comparison.
+
+See session_match.py for the second branch. The grid below is unchanged.
 
 Sections 5 to 8 of pattern_rules/ratio_examples/TSLA_CHGG_3W_TTD_NVDA_5W/TSLA_CHGG_3W_TTD_NVDA_5W.txt.
 
@@ -8,6 +10,8 @@ is a reference. Each pair is compared on the 8 × 8 grid of bar sizes, forward a
 of four errors. A strict match also needs the price gate and complete MACD sequences with crossovers on both sides.
 """
 
+from __future__ import annotations
+
 import os
 import time
 from collections.abc import Iterator
@@ -15,15 +19,20 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 from itertools import combinations
 from multiprocessing import get_context
+from typing import TYPE_CHECKING
 
 import numpy as np
 
 from app.schemas.ratio_match import PairChart, PairSide, RatioMatchError, RatioMatchProgress, RatioMatchRow
 from app.services.market_direction_service import BEAR, NAMES, direction, turn
 from app.services.ratio_math_service import corr, grid, macd, peaks, ratio_name, ratio_series, rmse, weekly_closes
-from app.services.shape_scan_service import ShapeScanService, clean
-from app.services.symbol_service import SymbolService
+from app.services import session_match
+from app.tickers import resolve_ticker
+
 from app.services.time_selection_service import ALIGNMENTS, WEEKS, Side, bars, current, historical
+
+if TYPE_CHECKING:
+    from app.services.symbol_service import SymbolService
 
 MAX_BASKET = 2  # tickers below the line
 PEAK_REACH = 0.10  # the MACD peak is within this share of the bars from the price peak
@@ -277,13 +286,25 @@ _weekly: dict
 _refs: list[Reference]
 
 
-def start_worker(weekly: dict, refs: list[Reference]) -> None:
-    global _weekly, _refs
-    _weekly, _refs = weekly, refs
+_sessions: list[session_match.SessionReference]
+_end: int
+
+
+def start_worker(weekly, refs, sessions, end):
+    global _weekly, _refs, _sessions, _end
+    _weekly, _refs, _sessions, _end = weekly, refs, sessions, end
 
 
 def match_batch(batch: list[tuple[str, tuple[str, ...]]]) -> list[TargetResult]:
-    return [match_target(_weekly, top, bottom, _refs) for top, bottom in batch]
+    results = []
+    for top, bottom in batch:
+        result = match_target(_weekly, top, bottom, _refs)
+        extra = [row for row, _, _ in session_match.candidates(_weekly, top, bottom, _sessions, _end)]
+        if extra:
+            result.rows.extend(sorted(extra, key=lambda x: x.rejection_error)[:KEEP])
+            result.skipped = ""
+        results.append(result)
+    return results
 
 
 class PatternRecognitionService:
@@ -291,19 +312,30 @@ class PatternRecognitionService:
         self.symbols = symbols
         self.workers = workers
 
-    def _weekly(self, tickers: list[str]) -> tuple[dict[str, dict[int, float]], list[RatioMatchError]]:
-        weekly, errors, now = {}, [], time.time()
+    def _prices(self, ticker):
+        from app.services.shape_scan_service import ShapeScanService
+        return ShapeScanService(self.symbols)._prices(ticker)
+
+    def _load(self, tickers, now):
+        weekly, daily, errors = {}, {}, []
         for t in tickers:
-            series, error = ShapeScanService(self.symbols)._prices(t)
+            series, error = self._prices(t)
             if series is None:
                 errors.append(RatioMatchError(name=t, message=error or "No market data"))
                 continue
             times = np.array([c.time for c in series.candles], dtype=np.int64)
             closes = np.array([c.close for c in series.candles], dtype=float)
             weekly[t] = weekly_closes(times, closes, now)
-        return weekly, errors
+            # US market closes at or before 21:00 UTC. Omit a partial current session.
+            daily[t] = {int(day): float(c) for day, c in zip(times // 86400 * 86400, closes)
+                        if day + 21 * 3600 <= now and np.isfinite(c) and c > 0}
+        return weekly, daily, errors
 
     def run(self, historical_tickers: list[str], numerators: list[str], denominators: list[str]) -> Iterator[RatioMatchProgress]:
+        def clean(items):
+            return list(dict.fromkeys(resolve_ticker(t) for t in items if t.strip()))
+
+        now = time.time()
         historical_tickers, numerators, denominators = clean(historical_tickers), clean(numerators), clean(denominators)
         tickers = list(dict.fromkeys([*historical_tickers, *numerators, *denominators]))
         targets = _ratios(numerators, denominators)
@@ -312,20 +344,26 @@ class PatternRecognitionService:
         yield RatioMatchProgress(done=done, total=total)
 
         weekly: dict[str, dict[int, float]] = {}
+        daily = {}
         for t in tickers:
-            w, errors = self._weekly([t])
+            w, days, errors = self._load([t], now)
+            if t in historical_tickers:
+                daily.update(days)
             weekly.update(w)
             done += 1
             yield RatioMatchProgress(done=done, total=total, errors=errors)
 
-        refs, rejected = references(weekly, [t for t in historical_tickers if t in weekly])
+        available = [t for t in historical_tickers if t in weekly]
+        refs, rejected = references(weekly, available)
+        sessions = [ref for top, bottom in _ratios(available, available)
+                    if (ref := session_match.reference(daily, top, bottom)) is not None]
         done += 1
-        notes = [RatioMatchError(name="Historical", message=m) for m in rejected]
-        if not refs:
+        notes = [RatioMatchError(name="Weekly history", message=m) for m in rejected]
+        if not refs and not sessions:
             notes.append(RatioMatchError(name="Historical", message="No historical ratio formed a direction and reversed it"))
             yield RatioMatchProgress(done=total, total=total, errors=notes, references=0)
             return
-        yield RatioMatchProgress(done=done, total=total, errors=notes, references=len(refs))
+        yield RatioMatchProgress(done=done, total=total, errors=notes, references=len(refs)+len(sessions))
 
         targets = [(top, bottom) for top, bottom in targets if top in weekly and all(b in weekly for b in bottom)]
         total = done + len(targets)
@@ -334,7 +372,8 @@ class PatternRecognitionService:
             yield RatioMatchProgress(done=total, total=total)
             return
         pool = ProcessPoolExecutor(
-            min(self.workers, len(batches)), mp_context=get_context("spawn"), initializer=start_worker, initargs=(weekly, refs)
+            min(self.workers, len(batches)), mp_context=get_context("spawn"), initializer=start_worker,
+            initargs=(weekly, refs, sessions, session_match.last_week(now)),
         )
         skipped = 0
         try:
@@ -347,12 +386,21 @@ class PatternRecognitionService:
 
     def pair(
         self, target: tuple[str, tuple[str, ...]], reference: tuple[str, tuple[str, ...]],
-        target_tf: int, reference_tf: int, end_aligned: bool = False,
+        target_tf: int, reference_tf: int, end_aligned: bool = False, mode: str = "weekly",
     ) -> PairChart:  # fmt: skip
         """Both sides of one row, for the charts: bars, MACD, signal and events."""
-        weekly, errors = self._weekly(list(dict.fromkeys([target[0], *target[1], reference[0], *reference[1]])))
+        now = time.time()
+        weekly, daily, errors = self._load(list(dict.fromkeys([target[0], *target[1], reference[0], *reference[1]])), now)
         if errors:
             raise ValueError("; ".join(f"{e.name}: {e.message}" for e in errors))
+        if mode == "five_swing":
+            if (target_tf, reference_tf) != (1, 8):
+                raise ValueError("Five-swing charts require a 1W target and 8H session reference")
+            ref = session_match.reference(daily, *reference)
+            if ref:
+                for hit in session_match.candidates(weekly, *target, [ref], session_match.last_week(now)):
+                    return session_match.chart(*hit)
+            raise ValueError("No current five-swing match. Refresh the scan.")
         weeks, r = ratio_series(weekly, *target)
         d = direction(r)
         if not d.q:

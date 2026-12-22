@@ -1,3 +1,6 @@
+TV2 FIVE-SWING MODE   |   2.1
+Evaluate ordered historical ratios again on sessions even when rejected on weeks. Apply the same direction, post-turn R2 and 10x rules to the session series. Both 60-bar checks now count sessions. Only qualifying pre-turn data enters the matcher.
+
 HISTORICAL SIDE ONLY
 
 Input: target direction q from 03-bull-or-bear.txt and reference mode. Output: ordered ratios, frozen intervals, selection reasons and any later evidence.

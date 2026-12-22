@@ -1,3 +1,6 @@
+TV2 FIVE-SWING MODE   |   2.1
+For an automatic five-swing hit, select only among sharp stalls under the signal as defined by 12, nearest 0.70 and then earliest. Retain the original all-attempt search for the standalone diagnostic. Do not filter on later returns.
+
 11   FAILED MACD RECOVERIES WITHIN SWINGS 1 AND 5
 
 Load after 10-child-swings.txt. Keep all existing windows and price fits. Use unrounded, unsmoothed MACD M and its signal S. This is a descriptive template chosen after inspecting these charts. It is unvalidated and retrospective. Never use future returns to choose events.

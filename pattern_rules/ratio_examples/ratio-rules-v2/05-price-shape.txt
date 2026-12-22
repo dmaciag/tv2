@@ -1,3 +1,6 @@
+TV2 FIVE-SWING MODE   |   2.1
+For five-swing eligibility require the main price peak P0 above both P2 and P4, and P5 below P1 and P3. Compute MACD at the two price troughs and require M[p5]>M[p1]. Use 10 for the price pivot indices. Legacy W2/W3 loss placement applies only to the old three-phase template.
+
 PRICE SHAPE AND DROP LOCATION
 
 A. Describe the entire original price window independently of momentum.

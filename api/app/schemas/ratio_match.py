@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -20,8 +22,11 @@ class RatioMatchRequest(BaseModel):
 
 
 class RatioMatchRow(BaseModel):
-    """One current ratio against one historical ratio, at the bar sizes with the lowest mean error (forward aligned)."""
+    """A weekly-grid result or a separate five-swing formation."""
 
+    mode: Literal["weekly", "five_swing"] = "weekly"
+    target_start: int | None = None
+    rejection_error: float | None = None
     target: str
     target_numerator: str
     target_denominators: list[str]
@@ -33,7 +38,7 @@ class RatioMatchRow(BaseModel):
     direction: str  # of the target's dominant leg: BEAR or BULL
     mirrored: bool  # BULL is measured on 1/R
     target_tf: int  # weeks per bar
-    reference_tf: int
+    reference_tf: int  # session-reset hours in five_swing mode, otherwise weeks
     mean_error: float  # E, the mean of the four below; a distance, not a percentage
     price_error: float
     macd_error: float
@@ -69,6 +74,7 @@ class RatioMatchProgress(BaseModel):
 
 
 class PairRequest(BaseModel):
+    mode: Literal["weekly", "five_swing"] = "weekly"
     target_numerator: str
     target_denominators: list[str] = Field(..., min_length=1, max_length=3)
     reference_numerator: str
@@ -79,8 +85,12 @@ class PairRequest(BaseModel):
 
 
 class PairSide(BaseModel):
+    timeframe: str | None = None
+    swings: list[int] = []
+    price_pivots: list[int] = []
+    rejection: int | None = None
     name: str
-    weeks: int  # per bar
+    weeks: int  # zero for session bars, use timeframe for display
     mirrored: bool
     times: list[int]  # bar starts
     closes: list[float]  # the actual ratio

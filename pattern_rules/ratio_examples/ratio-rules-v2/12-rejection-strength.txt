@@ -1,3 +1,6 @@
+TV2 FIVE-SWING MODE   |   2.1
+In the application branch require L < 0.01, B >= 0.50 and R >= 0.10 before choosing the nearest swing 5 attempt. Compute d5 between the selected vectors. The standalone report still lists weaker approaches and true rises. Swing 1 remains optional for this template.
+
 12   REJECTION STRENGTH AND LOCAL SHAPE DISTANCE  |  v2
 
 Run on every failed approach found by module 11, before displaying results.
