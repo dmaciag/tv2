@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field, model_validator
 
 
 class RatioMatchStock(BaseModel):
@@ -8,22 +8,42 @@ class RatioMatchStock(BaseModel):
     label: str
 
 
+class RatioPreset(BaseModel):
+    numerator: Literal["SNDK"]
+    denominators: tuple[Literal["RKLB"]]
+    timeframe: Literal["8H"]
+
+
 class RatioMatchOptions(BaseModel):
     historical: list[RatioMatchStock]
     numerators: list[RatioMatchStock]
     denominators: list[RatioMatchStock]
     max_basket: int
+    presets: list[RatioPreset] = [RatioPreset(numerator="SNDK", denominators=("RKLB",), timeframe="8H")]
 
 
 class RatioMatchRequest(BaseModel):
-    historical: list[str] = Field(..., min_length=2, max_length=20)  # the tickers whose ratios are the references
+    historical: list[str] = Field(default_factory=list, max_length=20)
+    presets: list[RatioPreset] = Field(default_factory=list, max_length=1)
+    target_timeframes: list[Literal["1W", "2W", "3W", "4W"]] = Field(
+        default_factory=lambda: ["1W"], min_length=1, max_length=4
+    )
     numerators: list[str] = Field(..., min_length=1, max_length=60)
     denominators: list[str] = Field(..., min_length=1, max_length=60)
+
+    @model_validator(mode="after")
+    def check_source(self):
+        if self.presets and self.historical:
+            raise ValueError("Choose either a saved preset or historical tickers")
+        if not self.presets and len(self.historical) < 2:
+            raise ValueError("Choose a preset or at least two historical tickers")
+        return self
 
 
 class RatioMatchRow(BaseModel):
     """A weekly-grid result or a separate five-swing formation."""
 
+    preset: bool = False
     mode: Literal["weekly", "five_swing"] = "weekly"
     target_start: int | None = None
     rejection_error: float | None = None
@@ -54,9 +74,15 @@ class RatioMatchRow(BaseModel):
     end_mean_error: float | None
     winner_changes: bool
     pivot: int  # the reference's turn: Monday, Unix seconds
-    reversal: float  # the reference's last close against its turn
+    reversal: float | None  # the reference's last close against its turn
     target_lead: float  # bars from the MACD low to the price low
     reference_lead: float
+
+    @computed_field
+    @property
+    def similarity_pct(self) -> float:
+        """A bounded display score, independent of the template's acceptance gates."""
+        return 100.0 * max(0.0, min(1.0, 1.0 - self.mean_error))
 
 
 class RatioMatchError(BaseModel):
@@ -74,6 +100,7 @@ class RatioMatchProgress(BaseModel):
 
 
 class PairRequest(BaseModel):
+    preset: bool = False
     mode: Literal["weekly", "five_swing"] = "weekly"
     target_numerator: str
     target_denominators: list[str] = Field(..., min_length=1, max_length=3)

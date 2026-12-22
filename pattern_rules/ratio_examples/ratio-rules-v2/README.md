@@ -34,3 +34,19 @@ From the repository root run the following commands.
     python -m unittest discover -s tests -p 'test_session_match.py' -v
 
 The original 11 tests cover weekly math, direction and event matching. The five additional tests in [test_session_match.py](../../../api/tests/test_session_match.py) check the scan and chart payload, the fixed target endpoint, symbol independence and reversal eligibility, missing sessions and a flat signal gap, and exclusion of an incomplete week. These run on recorded prices without a browser or live Yahoo requests.
+
+## Use preset patterns
+
+Select **Use preset patterns** to compare with the saved SNDK/RKLB 8H formation. This mode uses the 100 ratio closes from the original example.csv 8H panel, packaged as api/app/services/sndk_rklb_8h.csv. It needs market data only for the current stocks. The historical ticker picker still runs the separate reversal discovery scan described above.
+
+The following request to POST /api/ratio-match/run returns a stream of JSON lines.
+
+```json
+{"historical":[],"presets":[{"numerator":"SNDK","denominators":["RKLB"],"timeframe":"8H"}],"numerators":["TTD"],"denominators":["DUOL","GTLB"],"target_timeframes":["1W","2W","3W","4W"]}
+```
+
+The recorded weekly data gives a single 1W basket match with 88.0% similarity. Each selected size is evaluated independently with the same last weekly close. The score is a display transformation of the row's existing error. The original chart, replay_app.py discovery example and saved-preset scan have distinct historical sources and can have different metrics.
+
+Run the additional request tests from api with the API requirements and httpx installed.
+
+    python -m unittest discover -s tests -p 'test_preset_runner.py' -v

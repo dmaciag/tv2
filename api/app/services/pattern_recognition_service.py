@@ -275,7 +275,8 @@ def match_target(weekly: dict, top: str, bottom: tuple[str, ...], refs: list[Ref
                 target_lead=float(measured[False].lead[a]), reference_lead=float(ref.measured[False].lead[b]),
             )
         )  # fmt: skip
-    scored.sort(key=lambda row: row.mean_error)
+    # Hidden weekly near misses must not consume the three slots ahead of a match.
+    scored.sort(key=lambda row: (not row.strict_match, row.mean_error))
     result.rows = scored[:KEEP]
     if not scored:
         result.skipped = "no bar sizes with complete MACD sequences on both sides"
@@ -384,12 +385,51 @@ class PatternRecognitionService:
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
 
+    def run_preset(self, numerators, denominators, timeframes):
+        """Use only the saved historical bars. Evaluate each selected size independently."""
+        tops = list(dict.fromkeys(resolve_ticker(t) for t in numerators if t.strip()))
+        pool = list(dict.fromkeys(resolve_ticker(t) for t in denominators if t.strip()))
+        sizes = list(dict.fromkeys(int(tf[:-1]) for tf in timeframes))
+        targets = _ratios(tops, pool)
+        now = time.time()
+        total = 1 + len(targets)
+        yield RatioMatchProgress(done=0, total=total)
+        weekly, _, errors = self._load(list(dict.fromkeys(tops + pool)), now)
+        ref = session_match.saved_reference()
+        yield RatioMatchProgress(done=1, total=total, references=1, errors=errors)
+        skipped = 0
+        for step, (top, bottom) in enumerate(targets, 2):
+            rows, diagnostics = [], []
+            for size in sizes:
+                notes = []
+                hits = session_match.candidates(
+                    weekly, top, bottom, [ref], session_match.last_week(now), size, notes
+                )
+                rows.extend(row for row, _, _ in hits)
+                if len(targets) <= 20:
+                    diagnostics.extend(RatioMatchError(
+                        name=f"{ratio_name(top,bottom)} {size}W", message=reason
+                    ) for reason in notes)
+            skipped += int(not rows)
+            yield RatioMatchProgress(done=step, total=total, rows=rows, skipped=skipped, errors=diagnostics)
+
     def pair(
         self, target: tuple[str, tuple[str, ...]], reference: tuple[str, tuple[str, ...]],
-        target_tf: int, reference_tf: int, end_aligned: bool = False, mode: str = "weekly",
+        target_tf: int, reference_tf: int, end_aligned: bool = False, mode: str = "weekly", preset: bool = False,
     ) -> PairChart:  # fmt: skip
         """Both sides of one row, for the charts: bars, MACD, signal and events."""
         now = time.time()
+        if preset:
+            if mode != "five_swing" or reference != ("SNDK", ("RKLB",)) or reference_tf != 8 or target_tf not in range(1,5):
+                raise ValueError("Unsupported preset or timeframe")
+            weekly, _, errors = self._load([target[0], *target[1]], now)
+            if errors:
+                raise ValueError("; ".join(e.message for e in errors))
+            for hit in session_match.candidates(
+                weekly, *target, [session_match.saved_reference()], session_match.last_week(now), target_tf
+            ):
+                return session_match.chart(*hit)
+            raise ValueError("No current preset match. Refresh the scan.")
         weekly, daily, errors = self._load(list(dict.fromkeys([target[0], *target[1], reference[0], *reference[1]])), now)
         if errors:
             raise ValueError("; ".join(f"{e.name}: {e.message}" for e in errors))

@@ -106,6 +106,8 @@ interface Props {
 export function RatioMatchPage({ theme }: Props) {
   const [options, setOptions] = useState<RatioMatchOptions | null>(null)
   const [optionsError, setOptionsError] = useState<string | null>(null)
+  const [usePreset, setUsePreset] = useState(false)
+  const [sizes, setSizes] = useState(new Set(['1W', '2W', '3W', '4W']))
   const [historical, setHistorical] = useState<Set<string>>(new Set()) // none, to start
   const [numerators, setNumerators] = useState<Set<string>>(new Set())
   const [denominators, setDenominators] = useState<Set<string>>(new Set())
@@ -126,14 +128,15 @@ export function RatioMatchPage({ theme }: Props) {
     return () => abortRef.current?.abort()
   }, [])
 
-  const referenceCount = historical.size >= 2 ? historical.size * baskets(historical.size - 1) : 0
+  const referenceCount = usePreset ? 1 : historical.size >= 2 ? historical.size * baskets(historical.size - 1) : 0
   const currentCount = [...numerators].reduce(
     (sum, n) => sum + baskets(denominators.size - (denominators.has(n) ? 1 : 0)),
     0,
   )
 
   function addSteps(steps: RatioMatchStep[]) {
-    const rows = steps.flatMap((s) => s.rows)
+    // Five-swing rows already passed their own gates. strict_match is weekly-only.
+    const rows = steps.flatMap((s) => s.rows).filter(row => row.mode === 'five_swing' || row.strict_match === true)
     const errors = steps.flatMap((s) => s.errors)
     const last = steps[steps.length - 1]
     const references = steps.map((s) => s.references).filter((r) => r != null).at(-1)
@@ -155,7 +158,12 @@ export function RatioMatchPage({ theme }: Props) {
     setRun({ ...NOT_RUN, running: true })
     gridRef.current?.api.setGridOption('rowData', [])
     ratioMatchApi
-      .run({ historical: [...historical], numerators: [...numerators], denominators: [...denominators] }, abort.signal, addSteps)
+      .run({
+        historical: usePreset ? [] : [...historical],
+        numerators: [...numerators],
+        denominators: [...denominators],
+        ...(usePreset ? { presets: options?.presets, target_timeframes: [...sizes] } : {}),
+      }, abort.signal, addSteps)
       .then(() => setRun((r) => ({ ...r, running: false })))
       .catch((err: Error) =>
         setRun((r) => ({ ...r, running: false, failure: abort.signal.aborted ? 'Stopped' : err.message })),
@@ -179,9 +187,19 @@ export function RatioMatchPage({ theme }: Props) {
         ],
       },
       {
+        field: 'similarity_pct',
+        headerName: 'Similarity',
+        width: 124,
+        cellDataType: 'number',
+        filter: 'agNumberColumnFilter',
+        sort: 'desc',
+        valueFormatter: (p) => p.value == null ? '—' : `${p.value.toFixed(1)}%`,
+        headerTooltip: '100 × (1 − mean error), limited to 0–100%. A shape score within each formation, not a probability.',
+      },
+      {
         colId: 'formation', headerName: 'Formation', width: 164,
-        valueGetter: (p) => p.data?.mode === 'five_swing' ? 'Five-swing match' : 'Weekly scan',
-        headerTooltip: 'Five-swing matches use the 8H session and 1W comparison with a sharp final rejection.',
+        valueGetter: (p) => p.data?.mode === 'five_swing' ? 'Five-swing match' : 'Weekly match',
+        headerTooltip: 'Five-swing matches compare 8H session history to weekly bars with a sharp final rejection.',
       },
       { field: 'rejection_error', headerName: 'Swing 5', width: 104, valueFormatter: error4 },
       { field: 'direction', headerName: 'Direction', width: 100, headerTooltip: 'Of the current ratio’s dominant leg' },
@@ -189,7 +207,6 @@ export function RatioMatchPage({ theme }: Props) {
         field: 'mean_error',
         headerName: 'E',
         width: 95,
-        sort: 'asc',
         valueFormatter: error4,
         headerTooltip: 'Mean of four distances within each formation type. Compare like formations only.',
       },
@@ -278,13 +295,21 @@ export function RatioMatchPage({ theme }: Props) {
 
   const gridTheme = useMemo(() => (theme === 'dark' ? themeQuartz.withPart(colorSchemeDarkBlue) : themeQuartz), [theme])
   const progress = run.total ? Math.floor((run.done / run.total) * 1000) / 10 : 0
-  const ready = historical.size >= 2 && currentCount > 0
+  const ready = (usePreset ? sizes.size > 0 && !!options?.presets?.length : historical.size >= 2) && currentCount > 0
 
   return (
     <div className="shape-recognition ratio-match">
       <div className="ratio-filters">
         <section className="ratio-historical" aria-label="Historical">
           <span className="recognition-label">Historical</span>
+          <label>
+            <input type="checkbox" checked={usePreset} disabled={run.running || !options?.presets?.length}
+              onChange={e => setUsePreset(e.target.checked)} />
+            Use preset patterns
+          </label>
+          {usePreset ? options?.presets.map(ref => (
+            <strong key={ref.numerator}>{ref.numerator}/{ref.denominators.join(' × ')} · {ref.timeframe}</strong>
+          )) : <>
           <div className="ratio-boxes">
             {options?.historical.map((s) => (
               <button
@@ -304,8 +329,11 @@ export function RatioMatchPage({ theme }: Props) {
               ? 'Pick at least two'
               : `${referenceCount} historical ratios: each over one or two of the others`}
           </span>
+          </>}
         </section>
         <section className="ratio-current" aria-label="Current">
+          {usePreset && <Picker label="Current pattern" stocks={['1W', '2W', '3W', '4W'].map(ticker => ({ticker, label: ticker}))}
+            picked={sizes} disabled={run.running} onChange={setSizes} />}
           <Picker
             label="Numerators"
             stocks={options?.numerators ?? []}
@@ -333,11 +361,11 @@ export function RatioMatchPage({ theme }: Props) {
           {run.running ? 'Stop' : 'Run'}
         </button>
         <span className="recognition-for">
-          Search: {referenceCount} historical × {currentCount.toLocaleString()} current ratios · 1–8W grid plus 8H session vs 1W five-swing matches
+          Search: {referenceCount} historical × {currentCount.toLocaleString()} current ratios · {usePreset ? '8H vs ' + [...sizes].join(', ') : '1–8W grid plus 8H session vs 1W five-swing matches'}
         </span>
         {run.total > 0 && (
           <span>
-            {run.references != null && `${run.references} historical ratios reversed · `}
+            {run.references != null && `${run.references} historical references · `}
             {run.found.toLocaleString()} found · {run.skipped.toLocaleString()} current ratios without a comparison
           </span>
         )}
@@ -371,9 +399,12 @@ export function RatioMatchPage({ theme }: Props) {
           {run.failure}
         </p>
       )}
+      {!run.running && run.total > 0 && !run.found && !run.failure && (
+        <p role="status">No matches. {run.errors.length ? 'Expand scan notes for details.' : 'No selected formation passed all checks.'}</p>
+      )}
       {run.errors.length > 0 && (
         <details className="recognition-error">
-          <summary>{run.errors.length.toLocaleString()} notes about market data and weekly eligibility</summary>
+          <summary>{run.errors.length.toLocaleString()} scan notes and skipped combinations</summary>
           {run.errors.slice(0, 200).map((e, k) => (
             <div key={k}>
               {e.name}: {e.message}
@@ -388,10 +419,10 @@ export function RatioMatchPage({ theme }: Props) {
           theme={gridTheme}
           rowData={NO_ROWS}
           columnDefs={columnDefs}
-          getRowId={(p) => `${p.data.mode}|${p.data.target}|${p.data.reference}`}
+          getRowId={(p) => `${p.data.mode}|${p.data.target}|${p.data.reference}|${p.data.target_tf}`}
           defaultColDef={DEFAULT_COLUMN}
           onRowDoubleClicked={(e) => e.data && setOpen(e.data)}
-          overlayNoRowsTemplate="Pick historical tickers on the left and current ones on the right, then press Run. Double-click a row to see both charts."
+          overlayNoRowsTemplate="No matching formations to display."
         />
       </div>
 

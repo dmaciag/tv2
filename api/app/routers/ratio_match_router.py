@@ -40,7 +40,10 @@ async def run(data: RatioMatchRequest, request: Request, service: PatternRecogni
     """Streams one RatioMatchProgress as JSON per line, so the page can show how far it has got."""
 
     async def lines():
-        steps = service.run(data.historical, data.numerators, data.denominators)
+        steps = (
+            service.run_preset(data.numerators, data.denominators, data.target_timeframes)
+            if data.presets else service.run(data.historical, data.numerators, data.denominators)
+        )
         try:
             while not await request.is_disconnected():  # the server does not say when the page stops listening
                 step = await run_in_threadpool(next, steps, None)
@@ -59,7 +62,7 @@ def pair(data: PairRequest, service: PatternRecognitionService = Depends(get_ser
         return service.pair(
             (data.target_numerator, tuple(data.target_denominators)),
             (data.reference_numerator, tuple(data.reference_denominators)),
-            data.target_tf, data.reference_tf, data.end_aligned, data.mode,
+            data.target_tf, data.reference_tf, data.end_aligned, data.mode, data.preset,
         )  # fmt: skip
     except ValueError as err:
         raise HTTPException(status_code=422, detail=str(err)) from err

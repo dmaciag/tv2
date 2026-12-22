@@ -16,3 +16,6 @@ Checks before release
 
 Five-swing display
 Keep full price and MACD panels side by side. Preserve the price fits of module 10 and shade swings 1 through 5. For a requested swing 5 comparison mark the selected t in bright red on each relevant MACD, including the short path through confirmation. Do not zoom by default. Report approach date, confirmation date, U, C, L, B, R, rise or stall, sharp label, sample limitations and local distance. Keep unselected attempts in the export.
+
+Recognize grid
+Include rows accepted by the five-swing detector and weekly rows with strict_match=true. Exclude rejected weekly comparisons before counting and displaying results. Place the one-decimal Similarity percentage immediately before Formation and sort highest first. A high percentage alone never qualifies a row.

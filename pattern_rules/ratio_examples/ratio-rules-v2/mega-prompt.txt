@@ -12,3 +12,6 @@ Read 00-general.txt and use modules 01–12 by task. Always distinguish the lega
 
 Reproduction request
 Historical choices SNDK, RKLB. Current numerator TTD. Denominators GTLB, DUOL. Use the supplied sessions.csv and weekly.csv to replay the snapshot ending in the week of December 14, 2026. With fresh inputs recompute all decisions.
+
+Saved-preset mode
+When historical=[] and presets specifies SNDK/RKLB 8H, use the annotated session series frozen through July 17, 2025. Skip historical rediscovery. For each selected target size h in 1W through 4W independently group closes from the right, preserving the final week. Compute MACD over all complete blocks before suffix search. Apply the five-swing checks above and report each passing size. Never let a failed larger timeframe hide an eligible smaller one. Place Similarity immediately left of Formation using module 07.

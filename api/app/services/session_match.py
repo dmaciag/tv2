@@ -1,5 +1,8 @@
 """Five-swing bear formation. A regular US session is one session-reset 8H bar."""
 
+import csv
+from datetime import UTC, datetime
+from pathlib import Path
 from dataclasses import dataclass
 
 import numpy as np
@@ -116,7 +119,7 @@ def describe(dates, price, m, signal):
         *event,
         np.interp(positions, np.arange(len(z)), z),
         z[q - q[0]],
-        np.diff(q) / (q[5] - q[0])
+        np.diff(q) / (q[5] - q[0]),
     )
 
 
@@ -125,7 +128,7 @@ class SessionReference:
     top: str
     bottom: tuple[str, ...]
     shape: Shape
-    multiple: float
+    multiple: float | None
 
 
 def reference(daily, top, bottom):
@@ -148,12 +151,37 @@ def reference(daily, top, bottom):
     return SessionReference(top, bottom, shape, pivot.multiple) if shape else None
 
 
-def candidates(weekly, top, bottom, refs, required_end):
+def saved_reference():
+    """The 100 bars of the annotated 8H panel. No target series or post-turn prices."""
+    with Path(__file__).with_name("sndk_rklb_8h.csv").open() as stream:
+        rows = list(csv.DictReader(stream))
+    dates = np.array([int(datetime.fromisoformat(r["date"]).replace(tzinfo=UTC).timestamp()) for r in rows])
+    price = np.array([float(r["ratio_close"]) for r in rows])
+    shape = describe(dates, price, *macd(price))
+    if shape is None:
+        raise ValueError("Invalid 8H reference formation")
+    return SessionReference("SNDK", ("RKLB",), shape, None)
+
+
+def candidates(weekly, top, bottom, refs, required_end, size=1, notes=None):
+    def note(reason):
+        if notes is not None:
+            notes.append(reason)
+
     if not refs:
         return
     dates, y = ratio_series(weekly, top, bottom)
-    if len(y) < MIN_BARS or dates[-1] != required_end or direction(y).q != BEAR:
+    if not len(y) or dates[-1] != required_end:
+        note("Missing the latest completed week in at least one ticker")
         return
+    if len(y) // size < MIN_BARS:
+        note(f"Only {len(y)//size} complete bars, need {MIN_BARS}")
+        return
+    if direction(y).q != BEAR:
+        note("Full weekly history is not classified as bear")
+        return
+    # Sample block closes from the right edge. Discard only the oldest remainder.
+    dates, y = dates[size - 1 + len(y) % size :: size], y[size - 1 + len(y) % size :: size]
     m, signal = macd(y)
     # Vectorize the inexpensive full-window price screen before finding turns.
     log = np.log(y)
@@ -166,16 +194,23 @@ def candidates(weekly, top, bottom, refs, required_end):
     cache = {}
     for ref in refs:
         if top == ref.top and set(bottom) == set(ref.bottom):
+            note("Same ratio as reference")
             continue
         h = ref.shape
         log_h = np.log(h.price)
         path = grid((log_h - log_h.min()) / np.ptp(log_h))
         errors, rs = rmse(paths, path), corr(paths, path)
+        reason = f"Price screen failed (best RMSE {errors.min():.4f}, need ≤ {MAX_PRICE} and r ≥ {MIN_CORR})"
+        passed_price = False
         for i in np.argsort(errors, kind="stable"):
             if errors[i] > MAX_PRICE:
+                note(reason)
                 break
             if not rs[i] >= MIN_CORR:
                 continue
+            if not passed_price:
+                reason = "No qualifying five swings with divergence and sharp swing 5 rejection"
+                passed_price = True
             if i not in cache:
                 cache[i] = describe(dates[i:], y[i:], m[i:], signal[i:])
             c = cache[i]
@@ -184,6 +219,7 @@ def candidates(weekly, top, bottom, refs, required_end):
             shape_error = rmse(c.aligned, h.aligned)
             distance = rmse(c.vector, h.vector)
             if shape_error > MAX_MACD or distance > MAX_REJECTION:
+                reason = f"Aligned MACD error {shape_error:.4f} (max {MAX_MACD}), rejection error {distance:.4f} (max {MAX_REJECTION})"
                 continue
             parts = [errors[i], shape_error, rmse(c.levels, h.levels), rmse(c.durations, h.durations)]
             row = RatioMatchRow(
@@ -198,9 +234,10 @@ def candidates(weekly, top, bottom, refs, required_end):
                 reference_denominators=list(ref.bottom),
                 direction="BEAR",
                 mirrored=False,
-                target_weeks=len(c.price),
+                target_weeks=len(c.price) * size,
                 reference_weeks=int((h.dates[-1] - h.dates[0]) // 604800 + 1),
-                target_tf=1,
+                target_tf=size,
+                preset=ref.multiple is None,
                 reference_tf=8,
                 mean_error=np.mean(parts),
                 price_error=parts[0],
@@ -223,13 +260,15 @@ def candidates(weekly, top, bottom, refs, required_end):
             )
             yield row, c, h
             break
+        else:
+            note(reason)
 
 
 def chart(row, current, history):
     def panel(s, name, unit):
         return PairSide(
             name=name,
-            weeks=1 if unit == "1W" else 0,
+            weeks=row.target_tf if unit.endswith("W") else 0,
             timeframe=unit,
             mirrored=False,
             times=s.dates.tolist(),
@@ -245,7 +284,7 @@ def chart(row, current, history):
         )
 
     return PairChart(
-        current=panel(current, row.target, "1W"),
+        current=panel(current, row.target, f"{row.target_tf}W"),
         historical=panel(history, row.reference, "8H"),
         pivot=row.pivot,
         direction="BEAR",

@@ -8,7 +8,14 @@ export interface RatioMatchStock {
   label: string
 }
 
+interface Preset {
+  numerator: string
+  denominators: string[]
+  timeframe: string
+}
+
 export interface RatioMatchOptions {
+  presets: Preset[]
   historical: RatioMatchStock[]
   numerators: RatioMatchStock[]
   denominators: RatioMatchStock[]
@@ -17,6 +24,7 @@ export interface RatioMatchOptions {
 
 /** One current ratio against one historical ratio, at the bar sizes with the lowest mean error. */
 export interface RatioMatchRow {
+  preset: boolean
   mode: 'weekly' | 'five_swing'
   rejection_error: number | null
   target_start: number | null
@@ -35,6 +43,7 @@ export interface RatioMatchRow {
   reference_tf: number
   /** E: the mean of the four errors. A distance, not a percentage: lower is closer. */
   mean_error: number
+  similarity_pct: number
   price_error: number
   macd_error: number
   level_error: number
@@ -50,7 +59,7 @@ export interface RatioMatchRow {
   winner_changes: boolean
   /** The historical ratio's turn, Unix seconds. */
   pivot: number
-  reversal: number
+  reversal: number | null
   target_lead: number
   reference_lead: number
 }
@@ -101,7 +110,7 @@ export const ratioMatchApi = {
 
   /** Has the API run the match, handing over its steps as they arrive. Resolves once every step has. */
   run: async (
-    body: { historical: string[]; numerators: string[]; denominators: string[] },
+    body: { historical: string[]; numerators: string[]; denominators: string[]; presets?: Preset[]; target_timeframes?: string[] },
     signal: AbortSignal,
     onSteps: (steps: RatioMatchStep[]) => void,
   ) => {
@@ -120,6 +129,7 @@ export const ratioMatchApi = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         mode: row.mode,
+        preset: row.preset,
         target_numerator: row.target_numerator,
         target_denominators: row.target_denominators,
         reference_numerator: row.reference_numerator,

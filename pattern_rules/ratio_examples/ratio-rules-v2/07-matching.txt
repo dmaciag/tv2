@@ -24,3 +24,6 @@ For a local zoom follow 09-phase-zoom.txt. A local price pass never overrides th
 
 Five-swing comparison
 Report module 10 shape and timing distances, then module 12 rejection distances and coverage. If the requested detail is the final rejection, rank by d_5 ascending among observed swing 5 pairs, breaking ties with module 10 aligned MACD error. Distinguish matching turn and strength labels from differing ones. If both swings are required, rank by D only when both are observed. Show partial cases separately. Retain the independent parent decision. Never replace a failed parent test with a good local ranking.
+
+DISPLAY SCORE
+Similarity (%) = 100 * max(0, min(1, 1 - E)). Use unrounded E, sort descending and display one decimal place. The score summarizes the four distances in each template. It is not a probability. The rejection distance and other eligibility checks remain independent and cannot be bypassed by the display score.
