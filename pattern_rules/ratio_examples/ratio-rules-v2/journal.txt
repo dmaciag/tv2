@@ -14,3 +14,5 @@ Module 13 compares phase magnitudes, momentum, levels and durations. The manual 
 Three-window duration gate
 The APP/MRNA 2D vs TTD/NVDA 5W example has elapsed widths (16,13,76)/105 vs (14,20,24)/58. W3 alone takes 72.38% vs 41.38%. The earlier 81.6% aggregate is ineligible. Module 07 now rejects each incompatible size before ranking. This test concerns duration rather than within-window noise.
 Per-window regression residuals added. APP/MRNA 2D W3 scatter is 7.62% against TTD/NVDA 5W at 0.86%. 3D and 4D reach their lowest post-peak MACD at the price low, leaving no independent W3.
+
+Width first. Fit MACD lines only when all three normalized durations pass for a complete comparison. Earlier scatter numbers for failed pairs are superseded. For a visual overlay, project each target cut onto the historical peak-to-price-low interval. Never treat projected cuts as observed extrema or use them to force a pass.

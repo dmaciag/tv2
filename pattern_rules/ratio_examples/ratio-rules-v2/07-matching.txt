@@ -16,7 +16,7 @@ T = l - p. Compute W = (i-p, m-i, l-m) / T using elapsed bar intervals.
 The bounce j is inside W2. It does not end W2. Do not include warm-up or post-low bars in T. Preserve the full price history for its own comparison and display.
 For each k = 1,2,3, let a = W_history[k] and b = W_current[k].
 Require finite positive shares, min(a,b) >= 0.75*max(a,b) and abs(a-b) <= 0.10.
-Use unrounded shares. These inclusive tolerances are modeling defaults. If even one window fails, leave E blank, exclude the pair from ranking and continue to the next size. Never average away a failed window or stretch individual windows. Select a strict passing pair ahead of any diagnostics. This gate does not apply to the independent four-phase and five-swing detectors.
+Use unrounded shares. These inclusive tolerances are modeling defaults. If even one window fails, skip regression and scatter, leave E blank, exclude the pair from ranking and continue to the next size. Never average away a failed window or stretch individual windows. Select a strict passing pair ahead of any diagnostics. This gate does not apply to the independent four-phase and five-swing detectors.
 
 For complete events from 06-macd.txt build on each side
 D=M[p]-M[i]

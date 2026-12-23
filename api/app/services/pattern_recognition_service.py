@@ -107,6 +107,13 @@ class Measured:
     sequence: np.ndarray  # (8,) the events were found
     crossover: np.ndarray  # (8,) and the crossover too
     lead: np.ndarray  # (8,) bars from the MACD low to the price low
+    pending: dict[int, tuple[np.ndarray, Events]] = field(default_factory=dict)
+
+    def fit_windows(self, rows: np.ndarray) -> None:
+        """Fit once per size, only after a complete counterpart passes all widths."""
+        for index in np.flatnonzero(rows):
+            if index in self.pending:
+                self.scatter[index] = window_scatter(*self.pending.pop(index))
 
 
 def _vectors(prices: np.ndarray, m_line: np.ndarray, e: Events | None):
@@ -149,20 +156,20 @@ def scatter_matches(a, b):
 
 def measure(side: Side, end_aligned: bool, sizes=WEEKS) -> Measured:
     rows = []
-    noise = []
-    for h in sizes:
+    pending = {}
+    for index, h in enumerate(sizes):
         _, prices, _ = bars(side, h, end_aligned)
         e = None
         if len(prices) >= 2:
             m_line, signal = macd(prices)
             e, _ = events(prices, m_line, signal)
-            noise.append(window_scatter(m_line, e))
+            if e is not None and e.c is not None:
+                pending[index] = (m_line, e)
             rows.append((*_vectors(prices, m_line, e), e))
         else:
-            noise.append(np.full(3, np.nan))
             rows.append((np.full(201, np.nan), np.full(201, np.nan), np.full(3, np.nan), np.full(3, np.nan), None))
     return Measured(
-        scatter=np.stack(noise),
+        scatter=np.full((len(rows), 3), np.nan), pending=pending,
         price=np.stack([r[0] for r in rows]),
         macd=np.stack([r[1] for r in rows]),
         level=np.stack([r[2] for r in rows]),
@@ -228,13 +235,19 @@ class Grid:
 
 def compare(target: Measured, reference: Measured) -> Grid:
     t, r = (lambda a: a[:, None]), (lambda a: a[None, :])
+    width_pass = widths_match(t(window_shares(target.timing)), r(window_shares(reference.timing)))
+    complete = t(target.crossover) & r(reference.crossover)
+    eligible = complete & width_pass
+    scatter_pass = np.zeros_like(eligible)
+    if eligible.any():
+        target.fit_windows(eligible.any(axis=1))
+        reference.fit_windows(eligible.any(axis=0))
+        a, b = np.nonzero(eligible)
+        scatter_pass[a, b] = scatter_matches(target.scatter[a], reference.scatter[b])
     price = rmse(t(target.price), r(reference.price))
     macd_e = rmse(t(target.macd), r(reference.macd))
     level = rmse(t(target.level), r(reference.level))
     timing = rmse(t(target.timing), r(reference.timing))
-    complete = t(target.crossover) & r(reference.crossover)
-    width_pass = widths_match(t(window_shares(target.timing)), r(window_shares(reference.timing)))
-    scatter_pass = scatter_matches(t(target.scatter), r(reference.scatter))
     mean = np.where(complete & width_pass & scatter_pass, (price + macd_e + level + timing) / 4, np.nan)
     return Grid(
         price, macd_e, level, timing, mean,

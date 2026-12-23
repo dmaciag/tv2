@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
@@ -85,3 +86,26 @@ class WindowWidthsTest(unittest.TestCase):
         chart = service.pair(("C", ("D",)), ("A", ("B",)), hit.target_tf, hit.reference_tf, mode="daily")
         self.assertEqual(chart.historical.timeframe, f"{hit.reference_tf}D")
         self.assertEqual(chart.current.closes, chart.historical.closes)
+
+    def test_incompatible_widths_never_fit_lines(self):
+        cur = measured(np.array([14, 16, 34])/58)
+        hist = measured(np.array([16, 22, 29])/105)
+        for side in (cur, hist):
+            side.pending[0] = (np.arange(10), Events(0, 3, 4, 6, 9, 7))
+        with patch("app.services.pattern_recognition_service.window_scatter", wraps=window_scatter) as fit:
+            rejected = compare(cur, hist)
+            self.assertIsNone(rejected.best())
+            fit.assert_not_called()
+            hist.timing[0] = cur.timing[0]
+            self.assertEqual(compare(cur, hist).best(), (0, 0))
+            self.assertEqual(fit.call_count, 2)
+            compare(cur, hist)
+            self.assertEqual(fit.call_count, 2)
+
+    def test_mixed_grid_fits_only_compatible_sizes(self):
+        cur = measured([.2, .3, .6])
+        hist = measured([.1, .12, .2], [.2, .3, .6])
+        for index in range(2):
+            hist.pending[index] = (np.arange(10), Events(0, 3, 4, 6, 9, 7))
+        self.assertEqual(compare(cur, hist).best(), (0, 1))
+        self.assertEqual(list(hist.pending), [0])
