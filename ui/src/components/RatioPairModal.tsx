@@ -9,6 +9,8 @@ const WINDOWS = [
   { from: 'i', to: 'm', color: '#ff6b81', label: 'Bounce and deeper decline' },
   { from: 'm', to: 'l', color: '#4fd1b5', label: 'Recovery into the price low' },
 ] as const
+const ZONES = ['Opening', 'Ascent', 'Decline', 'Rebound', 'Hold', 'Selloff']
+const ZONE_COLORS = ['#bf99ff', '#55cee2', '#ff818f', '#52dbbc', '#ffcb61', '#ff465c']
 const PHASES = ['Rise', 'Momentum loss', 'Bounce and range', 'Final decline']
 const PHASE_COLORS = ['#4fe2ae', '#ffae72', '#e7d268', '#ff6579']
 const MACD_COLOR = '#58a6ff'
@@ -43,6 +45,7 @@ function line(values: (number | null)[], x: (i: number) => number, y: (v: number
 function SideChart({ side }: { side: PairSide }) {
   const n = side.measured.length
   const e = side.events
+  const six = side.swings.length === 7
   const four = side.swings.length === 5 && side.price_pivots.length === 2
   const inner = W - PAD.left - PAD.right
   const x = (i: number) => PAD.left + (n > 1 ? (i / (n - 1)) * inner : 0)
@@ -86,11 +89,11 @@ function SideChart({ side }: { side: PairSide }) {
       <svg viewBox={`0 0 ${W} ${height}`} role="img" aria-label={`${side.name} ${side.timeframe ?? side.weeks + 'W'} price and MACD`}>
         {side.swings.slice(1).map((end, k) => {
           const start = side.swings[k]
-          const color = four ? PHASE_COLORS[k] : k % 2 === 0 ? '#ff7584' : '#52dbbc'
+          const color = six ? ZONE_COLORS[k] : four ? PHASE_COLORS[k] : k % 2 === 0 ? '#ff7584' : '#52dbbc'
           return <g key={k}>
-            {four && <rect x={x(start)} y={priceTop} width={x(end)-x(start)} height={PRICE_H} fill={color} opacity={0.11} />}
+            {(four || six) && <rect x={x(start)} y={priceTop} width={x(end)-x(start)} height={PRICE_H} fill={color} opacity={0.11} />}
             <rect x={x(start)} y={macdTop} width={x(end)-x(start)} height={MACD_H} fill={color} opacity={0.11} />
-            <text x={(x(start)+x(end))/2} y={macdTop+14} fill={color} textAnchor="middle">{k+1}</text>
+            <text x={(x(start)+x(end))/2} y={macdTop+14} fill={color} textAnchor="middle">{six ? k-1 : k+1}</text>
           </g>
         })}
         {e &&
@@ -143,6 +146,26 @@ function SideChart({ side }: { side: PairSide }) {
         <line x1={PAD.left} x2={PAD.left + inner} y1={yMacd(0)} y2={yMacd(0)} className="pair-zero" />
         <path d={line(side.signal, x, yMacd)} stroke={SIGNAL_COLOR} className="pair-macd" />
         <path d={line(side.macd, x, yMacd)} stroke={MACD_COLOR} className="pair-macd" />
+        {six && <>
+          <line x1={x(side.swings[2])} x2={x(side.swings[3])}
+            y1={yPrice(side.measured[side.swings[2]])} y2={yPrice(side.measured[side.swings[3]])}
+            stroke="#ffadbd" strokeDasharray="4 3" />
+          {side.price_children?.map((points, k) => <g key={k}>
+            <polyline points={points.map(t => [x(t), yPrice(side.measured[t])].join(',')).join(' ')}
+              fill="none" stroke={ZONE_COLORS[k]} strokeWidth={1.5} />
+            {points.slice(1).map((t, j) => <circle key={t} cx={x(t)} cy={yPrice(side.measured[t])} r={2.5} fill={ZONE_COLORS[k]}>
+              <title>Price {k-1}.{j+1} · {day(side.times[t])}</title>
+            </circle>)}
+          </g>)}
+          {side.children?.map((points, k) => <g key={k}>
+            {points.slice(1).map((t,j) => <circle key={t} cx={x(t)} cy={yMacd(m[t]!)} r={2.5} fill={ZONE_COLORS[k+2]}>
+              <title>MACD {k+1}.{j+1} · {day(side.times[t])}</title>
+            </circle>)}
+          </g>)}
+          {side.pause != null && <circle cx={x(side.pause)} cy={yMacd(m[side.pause]!)} r={5} fill="none" stroke={MACD_COLOR}>
+            <title>Zone 1 interruption · {day(side.times[side.pause])}</title>
+          </circle>}
+        </>}
         {four && side.price_pivots.map(t => <circle key={t} cx={x(t)} cy={yMacd(m[t]!)} r={4} fill={MACD_COLOR}>
           <title>MACD trough · {day(side.times[t])}</title>
         </circle>)}
@@ -252,10 +275,12 @@ export function RatioPairModal({ row, onClose }: Props) {
             <span>timing {row.timing_error.toFixed(4)}</span>
             <span>price r {row.price_r.toFixed(3)}</span>
             <span>MACD r {row.macd_r.toFixed(3)}</span>
-            {row.mode === 'four_phase' ? <span className="pair-pass">Four-phase match · {row.similarity_pct.toFixed(1)}%</span> : row.mode === 'five_swing' ? <span className="pair-pass">Five-swing match · rejection error {row.rejection_error?.toFixed(4)}</span> : <span className={row.strict_match ? 'pair-pass' : 'pair-fail'}>{row.strict_match ? 'MATCH' : 'NO_MATCH'}</span>}
+            {row.mode === 'six_zone' ? <span className="pair-pass">Six-zone match · {row.similarity_pct.toFixed(1)}%</span> : row.mode === 'four_phase' ? <span className="pair-pass">Four-phase match · {row.similarity_pct.toFixed(1)}%</span> : row.mode === 'five_swing' ? <span className="pair-pass">Five-swing match · rejection error {row.rejection_error?.toFixed(4)}</span> : <span className={row.strict_match ? 'pair-pass' : 'pair-fail'}>{row.strict_match ? 'MATCH' : 'NO_MATCH'}</span>}
           </div>
           <div className="pair-legend">
-            {row.mode === 'four_phase' ? PHASES.map((label, k) => (
+            {row.mode === 'six_zone' ? ZONES.map((label,k) => (
+              <span key={label} style={{color: ZONE_COLORS[k]}}>{k-1} {label} {row.zone_scores?.[k]?.toFixed(1)}%</span>
+            )) : row.mode === 'four_phase' ? PHASES.map((label, k) => (
               <span key={label} style={{color: PHASE_COLORS[k]}}>{k+1} {label}</span>
             )) : row.mode === 'five_swing' ? <span>1–5 MACD swings · red circle marks the failed recovery</span> : WINDOWS.map((w, k) => (
               <span key={w.label} style={{ color: w.color }}>

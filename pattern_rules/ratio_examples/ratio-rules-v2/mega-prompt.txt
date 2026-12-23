@@ -1,6 +1,6 @@
-TV2 RECOGNIZE   |   2.2   |   RUN ALL THREE FORMATIONS
+TV2 RECOGNIZE   |   2.3   |   RUN ALL FOUR FORMATIONS
 
-Read 00-general.txt and use modules 01–13 by task. Always distinguish the legacy weekly grid from the five-swing comparison. Use real unrounded closes. Never look up a stored result by ticker. Do not allow one template to suppress another. This prompt coordinates the analysis. The deployed service computes the numeric decisions directly.
+Read 00-general.txt and use modules 01–14 by task. Always distinguish the legacy weekly grid from the five-swing comparison. Use real unrounded closes. Never look up a stored result by ticker. Do not allow one template to suppress another. This prompt coordinates the analysis. The deployed service computes the numeric decisions directly.
 
 1. Enumerate every ordered historical ratio and current numerator over each allowed basket of one or two other stocks. For two denominators use X/sqrt(Y*Z). Report missing input separately. A failed weekly reversal is not a reason to skip a session reference.
 2. Apply the module 07 width test to every three-window candidate before scoring. Require all three shares to agree within 10 percentage points and the shorter share to be at least 75% of the longer. Only for complete pairs that pass every width, measure module 06 vertical scatter in each window and apply module 07 scatter limits. Rebuild 1D through 4D historical bars while holding the target fixed. Retain all other strict gates. Record the weekly outcome separately. Independently run FIVE_SWING_MATCH as follows.
@@ -9,10 +9,13 @@ Read 00-general.txt and use modules 01–13 by task. Always distinguish the lega
 5. Apply the independent five-swing rules in 07 to each suffix. Require the price and MACD pivot patterns in 10, divergence and middle peaks, then the sharp stall under the signal in swing 5 using 11 and 12. Pick the sharp stall nearest 70% in each window. Incomplete swing 1 signal coverage does not veto swing 5. Record missing coverage.
 6. For each eligible reference return the passing suffix with minimum full-window price RMSE. Order the five-swing hits by rejection distance, retaining up to three per target in their own list. Display 8H on the left, 1W on the right and the failed recoveries in red. A five-swing hit does not assert a weekly strict pass. Report an empty branch if no candidate passes.
 7. Verify the run with replay_app.py and app-results.csv. Never use expected dates or tickers as search inputs beyond the user-selected universes.
-8. For every manual historical selection also apply 13-four-phase.txt independently. Use 3D vs 1–8W and show each passing size at 75% or higher. The legacy weekly gates and five-swing rejection are not prerequisites.
+8. For every manual historical selection also apply 13-four-phase.txt independently. Use 3D vs 1–8W and show each eligible size at the selected grid threshold. The legacy weekly gates and five-swing rejection are not prerequisites.
 
 Reproduction request
 Historical choices SNDK, RKLB. Current numerator TTD. Denominators GTLB, DUOL. Use the supplied sessions.csv and weekly.csv to replay the snapshot ending in the week of December 14, 2026. With fresh inputs recompute all decisions.
 
 Saved-preset mode
 When historical=[] and presets specifies SNDK/RKLB 8H, use the annotated session series frozen through July 17, 2025. Skip historical rediscovery. For each selected target size h in 1W through 4W independently group closes from the right, preserving the final week. Compute MACD over all complete blocks before suffix search. Apply the five-swing checks above and report each passing size. Never let a failed larger timeframe hide an eligible smaller one. Place Similarity immediately left of Formation using module 07.
+
+9. In manual Recognize independently run 14-six-zone.txt. Detect the historical reversal before scoring. Preserve the opening range and ascent and the latest current bar. Compare opening price without early MACD, then compare the four declining formation zones including child order, interruption, recovery timing and final collapse. Report each zone score. Do not use ticker-specific results.
+10. Apply the interactive display cutoff from 08 to all eligible grid rows. Changing the cutoff never changes detection or the stored score.

@@ -39,3 +39,5 @@ Similarity (%) = 100 * max(0, min(1, 1 - E)). Use unrounded E, sort descending a
 THREE-WINDOW SCATTER AND RESAMPLING
 For every corresponding pair of module 06 scatter values let lo=min(N_left,N_right), hi=max(N_left,N_right). Require hi <= max(2*lo,lo+0.03) separately in each window. This modeling tolerance allows a three-percentage-point difference for nearly straight lines. Missing measurements cannot qualify. Exclude failures before scoring.
 In the manual scan evaluate session references at 1D, 2D, 3D, 4D against each fixed weekly target size. Freeze daily history at the qualified turn. Form non-overlapping blocks from the right, keeping the last close per block on each side. For every coarser candidate recalculate MACD, signal, event boundaries, width and scatter from scratch. Continue through the remaining sizes even when an earlier size fails. Compare weekly references separately. A smoother line cannot supply a missing recovery. Projected timestamps are for diagnostics only.
+
+Six-zone mode is independent of these gates. See 14-six-zone.txt for eligibility and distances. Use the raw score for display filtering per 08.

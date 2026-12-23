@@ -93,7 +93,7 @@ def reference(daily, top, bottom):
     return (top, bottom, shape, pivot.multiple) if shape else None
 
 
-def candidates(weekly, top, bottom, refs, required_end, sizes=range(1, 9)):
+def candidates(weekly, top, bottom, refs, required_end, sizes=range(1, 9), *, min_score=MIN_SCORE):
     if not refs:
         return
     dates, p = ratio_series(weekly, top, bottom)
@@ -109,7 +109,7 @@ def candidates(weekly, top, bottom, refs, required_end, sizes=range(1, 9)):
                 continue
             price, momentum, level, timing = errors(a, b)
             error = (price + momentum + level + timing)/4
-            if error > 1-MIN_SCORE:
+            if error > 1-min_score:
                 continue
             # Full-path correlations are diagnostics only.
             row = RatioMatchRow(

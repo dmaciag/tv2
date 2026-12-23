@@ -44,7 +44,8 @@ class RatioMatchRow(BaseModel):
     """A weekly-grid result or a separate five-swing formation."""
 
     preset: bool = False
-    mode: Literal["weekly", "daily", "five_swing", "four_phase"] = "weekly"
+    mode: Literal["weekly", "daily", "five_swing", "four_phase", "six_zone"] = "weekly"
+    zone_scores: list[float] = []
     target_start: int | None = None
     rejection_error: float | None = None
     target: str
@@ -101,7 +102,7 @@ class RatioMatchProgress(BaseModel):
 
 class PairRequest(BaseModel):
     preset: bool = False
-    mode: Literal["weekly", "daily", "five_swing", "four_phase"] = "weekly"
+    mode: Literal["weekly", "daily", "five_swing", "four_phase", "six_zone"] = "weekly"
     target_numerator: str
     target_denominators: list[str] = Field(..., min_length=1, max_length=3)
     reference_numerator: str
@@ -113,6 +114,9 @@ class PairRequest(BaseModel):
 
 class PairSide(BaseModel):
     timeframe: str | None = None
+    children: list[list[int]] = []
+    price_children: list[list[int]] = []
+    pause: int | None = None
     swings: list[int] = []
     price_pivots: list[int] = []
     rejection: int | None = None

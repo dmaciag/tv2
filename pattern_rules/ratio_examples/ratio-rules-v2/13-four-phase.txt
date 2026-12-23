@@ -20,4 +20,4 @@ MACD = (D/A, (M[U]-M[K])/D, -M[F]/D, (M[U]-M[F])/D).
 Level = (1-P[K]/P[H], 1-P[L]/B, 1-P[L]/P[K], -M[F]/D).
 Timing = (H,K-H,J-K,L-J)/L.
 For each of Price, MACD and Level use mean_i(abs(x_i-y_i)/max(x_i,y_i)). For Timing use .5 sum_i abs(x_i-y_i).
-Similarity = 100 (1 - mean of the four errors). Require unrounded similarity >= 75. Full-path correlations are diagnostic. No ticker, calendar date, fixed result or whole-path correlation decides eligibility. This is a heuristic similarity, not a probability.
+Similarity = 100 (1 - mean of the four errors). Standalone default is 75%. Manual Recognize returns all structurally eligible rows for the adjustable grid cutoff in 08. Full-path correlations are diagnostic. No ticker, calendar date, fixed result or whole-path correlation decides eligibility. This is a heuristic similarity, not a probability.

@@ -19,3 +19,5 @@ Keep full price and MACD panels side by side. Preserve the price fits of module 
 
 Recognize grid
 Include rows accepted by the five-swing detector and weekly rows with strict_match=true. Exclude rejected weekly comparisons before counting and displaying results. Place the one-decimal Similarity percentage immediately before Formation and sort highest first. A high percentage alone never qualifies a row.
+
+Minimum similarity (%) defaults to 60. The inclusive cutoff is adjustable from 0 to 100 and applies to unrounded similarity_pct across all eligible rows, including incoming rows. Keep structurally invalid results out regardless of cutoff. Keep eligible rows in memory and refilter without rescanning. Distinguish formation, ratios and BOTH resolutions in grid identity. Show displayed and total eligible counts.

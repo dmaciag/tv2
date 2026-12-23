@@ -1,0 +1,20 @@
+SIX-ZONE BEAR COMPARISON
+Implementation in api/app/services/hierarchical_shape_service.py. This is retrospective similarity, not a prediction.
+
+Run independently of the legacy matchers. Use the existing geometric denominator and unlogged MACD(12,26,9). Keep the complete current BEAR through the required last week. Sample complete 1–8 week blocks from the right. For history take every third and every second common session from inception, requiring no missing leg. Require the module 04 BEAR turn at each resolution. Truncate only history at the low. When possible project 3D parent boundaries to nearest 2D closes, remeasure the children and verify the rollover within one bar. Retry independent detection if projection fails.
+
+Use at least 60 positive finite closes, peak H at index >=25 and low L at or after max(.8(n-1),H+16). In [H,L] seek a negative MACD trough A of prominence >=7% of the MACD range at least eight bars after H, price <=80% of peak. Seek the last local MACD high K at least four bars after A and three before L, above M[A], followed by two lower bars and no reclaim through L. Require P[L]<.5P[K], P[K]>=.65P[A] and M[K]>=signal[K], allowing a gap <=.02|M[A]| when P[K]>=P[A]. Recovery end B is the last local price high within 5% of the maximum from A through the MACD recovery crest, falling back to that maximum. Require A to B and B to K each >=2 bars, 1.1P[A]<=P[B]<P[H] and P[B]/P[L]>P[H]/P[A].
+
+Use log price p. Seek the longest pre-peak base of at least max(6,floor(.18H)) intervals with absolute fitted drift <=ln(1.12), endpoint difference <=ln(1.2), range <=ln(1.85). Prefer less drift on ties. If absent, or the base begins more than .25H bars after the pre-peak low and already includes over 45% of the advance to H, use inception to the pre-peak low. Require distinct base and ascent with >=1.5x rise. Exclude early MACD from both.
+
+Let R(x,y)=min(1,abs(x-y)/max(abs(x),abs(y),1e-10)). D means absolute difference. Average the following six costs equally after clipping to [0,1]. Report 100(1-cost) for each and 100(1-mean cost) overall.
+-1 Base. Mean of D(fitted drift)/ln(1.5) capped at 1, R(residual SD), R(max drawdown).
+0 Ascent. Mean R for fitted drift, drawdown, per-bar slope and efficiency abs(net change)/sum(abs(changes)).
+1–4 use H,A,B,K,L. Interpolate each zone to 41 equal positions after subtracting its opening value and dividing by its own range. Core C is the weighted mean of MACD and price mean absolute path differences capped at 1, ordered MACD edit cost, MACD and price residual SD differences R normalized to respective H:L ranges, and D(zone width as fraction of H:L). Weights 3,2,3,1,.5,1.
+
+Split a path at both ends of the largest counter-move relative to endpoint direction, repeating within children. Stop below six bars or below 6% of the parent MACD range. Display price children at 20%, 15% in zone 1. MACD edit cost uses insertion/deletion cost 1, opposite signs 1, otherwise mean D of signed amplitude and duration normalized by parent range and duration. Divide minimum ordered cost by longer child count. Reject a zone 3 nonnegative shelf against a dip deeper than half the zone range below zero between positive peaks.
+
+1 Decline. Find the largest MACD increment in the middle 25–80% of H:A, including a slowdown. Compare position, sign relative to zero, R of second/first fitted slope ratios, and largest internal log rebound divided by zone range. Half C and half mean of these errors.
+2 Recovery. Half C and half mean D of (B-A)/(K-A) and midpoint position of strongest MACD gain relative to A:B.
+3 Hold. Half C, quarter D of the recovery share and quarter R of MACD range relative to zone 1.
+4 Collapse. Quarter C and three quarters mean D of MACD low position, fraction of MACD decline recovered by L, 1-P[L]/P[K], and largest counter-rally as share of zone log range. Preserve all later current bars in the display.

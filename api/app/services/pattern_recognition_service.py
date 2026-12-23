@@ -26,7 +26,7 @@ import numpy as np
 from app.schemas.ratio_match import PairChart, PairSide, RatioMatchError, RatioMatchProgress, RatioMatchRow
 from app.services.market_direction_service import BEAR, NAMES, direction, turn
 from app.services.ratio_math_service import corr, grid, macd, peaks, ratio_name, ratio_series, rmse, weekly_closes
-from app.services import four_phase, session_match
+from app.services import four_phase, session_match, hierarchical_shape_service as zones
 from app.tickers import resolve_ticker
 
 from app.services.time_selection_service import ALIGNMENTS, WEEKS, Side, bars, current, historical
@@ -397,8 +397,9 @@ _sessions: list[session_match.SessionReference]
 _end: int
 
 
-def start_worker(weekly, refs, sessions, end, phases):
-    global _phases
+def start_worker(weekly, refs, sessions, end, phases, six=()):
+    global _six, _phases
+    _six = six
     _phases = phases
     global _weekly, _refs, _sessions, _end
     _weekly, _refs, _sessions, _end = weekly, refs, sessions, end
@@ -412,7 +413,10 @@ def match_batch(batch: list[tuple[str, tuple[str, ...]]]) -> list[TargetResult]:
         if extra:
             result.rows.extend(sorted(extra, key=lambda x: x.rejection_error)[:KEEP])
             result.skipped = ""
-        for row, _, _ in four_phase.candidates(_weekly, top, bottom, _phases, _end):
+        for row, _, _ in four_phase.candidates(_weekly, top, bottom, _phases, _end, min_score=0):
+            result.rows.append(row)
+            result.skipped = ""
+        for row, _, _ in zones.candidates(_weekly, top, bottom, _six, _end):
             result.rows.append(row)
             result.skipped = ""
         results.append(result)
@@ -474,11 +478,13 @@ class PatternRecognitionService:
         notes = [RatioMatchError(name="Weekly history", message=m) for m in rejected]
         phases = [ref for top, bottom in _ratios(available, available)
                   if (ref := four_phase.reference(daily, top, bottom)) is not None]
-        if not refs and not sessions and not phases:
+        six = [ref for top, bottom in _ratios(available, available)
+               for ref in zones.references(daily, top, bottom)]
+        if not refs and not sessions and not phases and not six:
             notes.append(RatioMatchError(name="Historical", message="No historical ratio formed a direction and reversed it"))
             yield RatioMatchProgress(done=total, total=total, errors=notes, references=0)
             return
-        yield RatioMatchProgress(done=done, total=total, errors=notes, references=len(refs)+len(sessions)+len(phases))
+        yield RatioMatchProgress(done=done, total=total, errors=notes, references=len(refs)+len(sessions)+len(phases)+len(six))
 
         targets = [(top, bottom) for top, bottom in targets if top in weekly and all(b in weekly for b in bottom)]
         total = done + len(targets)
@@ -488,7 +494,7 @@ class PatternRecognitionService:
             return
         pool = ProcessPoolExecutor(
             min(self.workers, len(batches)), mp_context=get_context("spawn"), initializer=start_worker,
-            initargs=(weekly, refs, sessions, session_match.last_week(now), phases),
+            initargs=(weekly, refs, sessions, session_match.last_week(now), phases, six),
         )
         skipped = 0
         try:
@@ -547,12 +553,17 @@ class PatternRecognitionService:
         weekly, daily, errors = self._load(list(dict.fromkeys([target[0], *target[1], reference[0], *reference[1]])), now)
         if errors:
             raise ValueError("; ".join(f"{e.name}: {e.message}" for e in errors))
+        if mode == "six_zone":
+            refs = [r for r in zones.references(daily, *reference) if r[2].days == reference_tf]
+            for hit in zones.candidates(weekly, *target, refs, session_match.last_week(now), [target_tf]):
+                return zones.chart(*hit)
+            raise ValueError("No current six-zone match. Refresh the scan.")
         if mode == "four_phase":
             if reference_tf != four_phase.DAYS:
                 raise ValueError("Four-phase charts require a 3D reference")
             ref = four_phase.reference(daily, *reference)
             if ref:
-                for hit in four_phase.candidates(weekly, *target, [ref], session_match.last_week(now), [target_tf]):
+                for hit in four_phase.candidates(weekly, *target, [ref], session_match.last_week(now), [target_tf], min_score=0):
                     return four_phase.chart(*hit)
             raise ValueError("No current four-phase match. Refresh the scan.")
         if mode == "five_swing":

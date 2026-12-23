@@ -25,7 +25,7 @@ export interface RatioMatchOptions {
 /** One current ratio against one historical ratio, at the bar sizes with the lowest mean error. */
 export interface RatioMatchRow {
   preset: boolean
-  mode: 'weekly' | 'daily' | 'five_swing' | 'four_phase'
+  mode: 'weekly' | 'daily' | 'five_swing' | 'four_phase' | 'six_zone'
   rejection_error: number | null
   target_start: number | null
   target: string
@@ -43,6 +43,7 @@ export interface RatioMatchRow {
   reference_tf: number
   /** E: the mean of the four errors. A distance, not a percentage: lower is closer. */
   mean_error: number
+  zone_scores?: number[]
   similarity_pct: number
   price_error: number
   macd_error: number
@@ -82,6 +83,9 @@ export type EventKey = 'p' | 'i' | 'j' | 'm' | 'c' | 'l'
 
 export interface PairSide {
   timeframe: string | null
+  pause?: number | null
+  children?: number[][]
+  price_children?: number[][]
   swings: number[]
   price_pivots: number[]
   rejection: number | null

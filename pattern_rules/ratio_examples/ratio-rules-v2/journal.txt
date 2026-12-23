@@ -16,3 +16,5 @@ The APP/MRNA 2D vs TTD/NVDA 5W example has elapsed widths (16,13,76)/105 vs (14,
 Per-window regression residuals added. APP/MRNA 2D W3 scatter is 7.62% against TTD/NVDA 5W at 0.86%. 3D and 4D reach their lowest post-peak MACD at the price low, leaving no independent W3.
 
 Width first. Fit MACD lines only when all three normalized durations pass for a complete comparison. Earlier scatter numbers for failed pairs are superseded. For a visual overlay, project each target cut onto the historical peak-to-price-low interval. Never treat projected cuts as observed extrema or use them to force a pass.
+
+2026-12-23   Added independent six-zone comparisons for manual Recognize, modules 07, 08 and 13–14. Added a live grid cutoff defaulting to 60%. Saved presets still use their own detection rules. Historical resolutions are part of row identity and are replayed on open.

@@ -1,3 +1,4 @@
+import { DEFAULT_SIMILARITY, passesSimilarity } from './ratioMatchFilter'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AllCommunityModule,
@@ -111,6 +112,9 @@ export function RatioMatchPage({ theme }: Props) {
   const [historical, setHistorical] = useState<Set<string>>(new Set()) // none, to start
   const [numerators, setNumerators] = useState<Set<string>>(new Set())
   const [denominators, setDenominators] = useState<Set<string>>(new Set())
+  const [minimum, setMinimum] = useState(String(DEFAULT_SIMILARITY))
+  const cutoff = useRef<number>(DEFAULT_SIMILARITY)
+  const [visible, setVisible] = useState(0)
   const [run, setRun] = useState<Run>(NOT_RUN)
   const [open, setOpen] = useState<RatioMatchRow | null>(null)
   const abortRef = useRef<AbortController | null>(null)
@@ -136,7 +140,7 @@ export function RatioMatchPage({ theme }: Props) {
 
   function addSteps(steps: RatioMatchStep[]) {
     // Dedicated formation rows already passed their own gates. strict_match covers the three-window comparisons.
-    const rows = steps.flatMap((s) => s.rows).filter(row => row.mode === 'five_swing' || (row.mode === 'four_phase' && row.similarity_pct >= 75) || row.strict_match === true)
+    const rows = steps.flatMap((s) => s.rows).filter(row => row.mode === 'five_swing' || row.mode === 'four_phase' || row.mode === 'six_zone' || row.strict_match === true)
     const errors = steps.flatMap((s) => s.errors)
     const last = steps[steps.length - 1]
     const references = steps.map((s) => s.references).filter((r) => r != null).at(-1)
@@ -176,7 +180,7 @@ export function RatioMatchPage({ theme }: Props) {
         headerName: 'Historical',
         children: [
           { field: 'reference', headerName: 'Ratio', minWidth: 190, flex: 1.6, pinned: 'left' },
-          { field: 'reference_tf', headerName: 'TF', width: 70, valueFormatter: (p: ValueFormatterParams<RatioMatchRow, number>) => p.data?.mode === 'five_swing' ? '8H' : p.data?.mode === 'four_phase' ? '3D' : p.data?.mode === 'daily' ? `${p.value}D` : weeks(p) },
+          { field: 'reference_tf', headerName: 'TF', width: 70, valueFormatter: (p: ValueFormatterParams<RatioMatchRow, number>) => p.data?.mode === 'five_swing' ? '8H' : p.data?.mode === 'six_zone' ? `${p.value}D` : p.data?.mode === 'four_phase' ? '3D' : p.data?.mode === 'daily' ? `${p.value}D` : weeks(p) },
         ],
       },
       {
@@ -198,7 +202,7 @@ export function RatioMatchPage({ theme }: Props) {
       },
       {
         colId: 'formation', headerName: 'Formation', width: 190,
-        valueGetter: (p) => p.data?.mode === 'five_swing' ? 'Five-swing match' : p.data?.mode === 'four_phase' ? 'Four-phase match' : p.data?.mode === 'daily' ? 'Three-window match' : 'Weekly match',
+        valueGetter: (p) => p.data?.mode === 'five_swing' ? 'Five-swing match' : p.data?.mode === 'six_zone' ? 'Six-zone match' : p.data?.mode === 'four_phase' ? 'Four-phase match' : p.data?.mode === 'daily' ? 'Three-window match' : 'Weekly match',
         headerTooltip: 'Five-swing matches compare 8H session history to weekly bars with a sharp final rejection.',
       },
       { field: 'rejection_error', headerName: 'Swing 5', width: 104, valueFormatter: error4 },
@@ -208,7 +212,7 @@ export function RatioMatchPage({ theme }: Props) {
         headerName: 'E',
         width: 95,
         valueFormatter: error4,
-        headerTooltip: 'Mean of four distances within each formation type. Compare like formations only.',
+        headerTooltip: 'Mean error within each formation type. Compare like formations only.',
       },
       {
         headerName: 'Errors',
@@ -361,13 +365,31 @@ export function RatioMatchPage({ theme }: Props) {
         >
           {run.running ? 'Stop' : 'Run'}
         </button>
+        <label>
+          Minimum similarity (%) {' '}
+          <input type="number" min={0} max={100} step="any" value={minimum}
+            style={{ width: '5rem' }}
+            onChange={(event) => {
+              const { value, valueAsNumber } = event.currentTarget
+              if (value === '') {
+                setMinimum('')
+                return
+              }
+              if (!Number.isFinite(valueAsNumber)) return
+              cutoff.current = Math.min(100, Math.max(0, valueAsNumber))
+              setMinimum(String(cutoff.current))
+              gridRef.current?.api.onFilterChanged()
+            }}
+            onBlur={() => setMinimum(String(cutoff.current))}
+          />
+        </label>
         <span className="recognition-for">
-          Search: {referenceCount} historical × {currentCount.toLocaleString()} current ratios · {usePreset ? '8H vs ' + [...sizes].join(', ') : '1–4D and 1–8W references vs 1–8W, 3D vs 1–8W four-phase and 8H vs 1W five-swing'}
+          Search: {referenceCount} historical × {currentCount.toLocaleString()} current ratios · {usePreset ? '8H vs ' + [...sizes].join(', ') : '1–4D and 1–8W references vs 1–8W, 2–3D vs 1–8W six-zone, 3D vs 1–8W four-phase and 8H vs 1W five-swing'}
         </span>
         {run.total > 0 && (
           <span>
             {run.references != null && `${run.references} historical references · `}
-            {run.found.toLocaleString()} found · {run.skipped.toLocaleString()} current ratios without a comparison
+            {visible.toLocaleString()} shown of {run.found.toLocaleString()} found · {run.skipped.toLocaleString()} current ratios without a comparison
           </span>
         )}
       </div>
@@ -417,10 +439,13 @@ export function RatioMatchPage({ theme }: Props) {
       <div className="recognition-grid">
         <AgGridReact<RatioMatchRow>
           ref={gridRef}
+          isExternalFilterPresent={() => true}
+          doesExternalFilterPass={({ data }) => passesSimilarity(data?.similarity_pct, cutoff.current)}
+          onModelUpdated={({ api }) => setVisible(api.getDisplayedRowCount())}
           theme={gridTheme}
           rowData={NO_ROWS}
           columnDefs={columnDefs}
-          getRowId={(p) => `${p.data.mode}|${p.data.target}|${p.data.reference}|${p.data.target_tf}`}
+          getRowId={(p) => `${p.data.mode}|${p.data.target}|${p.data.reference}|${p.data.target_tf}|${p.data.reference_tf}`}
           defaultColDef={DEFAULT_COLUMN}
           onRowDoubleClicked={(e) => e.data && setOpen(e.data)}
           overlayNoRowsTemplate="No matching formations to display."
