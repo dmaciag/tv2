@@ -135,8 +135,8 @@ export function RatioMatchPage({ theme }: Props) {
   )
 
   function addSteps(steps: RatioMatchStep[]) {
-    // Five-swing rows already passed their own gates. strict_match is weekly-only.
-    const rows = steps.flatMap((s) => s.rows).filter(row => row.mode === 'five_swing' || row.strict_match === true)
+    // Dedicated formation rows already passed their own gates. strict_match is weekly-only.
+    const rows = steps.flatMap((s) => s.rows).filter(row => row.mode === 'five_swing' || (row.mode === 'four_phase' && row.similarity_pct >= 75) || row.strict_match === true)
     const errors = steps.flatMap((s) => s.errors)
     const last = steps[steps.length - 1]
     const references = steps.map((s) => s.references).filter((r) => r != null).at(-1)
@@ -176,7 +176,7 @@ export function RatioMatchPage({ theme }: Props) {
         headerName: 'Historical',
         children: [
           { field: 'reference', headerName: 'Ratio', minWidth: 190, flex: 1.6, pinned: 'left' },
-          { field: 'reference_tf', headerName: 'TF', width: 70, valueFormatter: (p: ValueFormatterParams<RatioMatchRow, number>) => p.data?.mode === 'five_swing' ? '8H' : weeks(p) },
+          { field: 'reference_tf', headerName: 'TF', width: 70, valueFormatter: (p: ValueFormatterParams<RatioMatchRow, number>) => p.data?.mode === 'five_swing' ? '8H' : p.data?.mode === 'four_phase' ? '3D' : weeks(p) },
         ],
       },
       {
@@ -198,7 +198,7 @@ export function RatioMatchPage({ theme }: Props) {
       },
       {
         colId: 'formation', headerName: 'Formation', width: 164,
-        valueGetter: (p) => p.data?.mode === 'five_swing' ? 'Five-swing match' : 'Weekly match',
+        valueGetter: (p) => p.data?.mode === 'five_swing' ? 'Five-swing match' : p.data?.mode === 'four_phase' ? 'Four-phase match' : 'Weekly match',
         headerTooltip: 'Five-swing matches compare 8H session history to weekly bars with a sharp final rejection.',
       },
       { field: 'rejection_error', headerName: 'Swing 5', width: 104, valueFormatter: error4 },
@@ -226,21 +226,22 @@ export function RatioMatchPage({ theme }: Props) {
         headerName: 'Weekly gate',
         width: 105,
         cellDataType: 'boolean',
-        headerTooltip: 'Legacy thresholds only. Five-swing eligibility is shown under Formation.',
+        valueGetter: p => p.data?.mode === 'weekly' ? p.data.price_pass : null,
+        headerTooltip: 'Legacy thresholds only. Formation eligibility is shown under Formation.',
       },
       {
         colId: 'strict_match',
         headerName: 'Strict',
         width: 115,
         cellDataType: 'text',
-        valueGetter: (p) => (p.data ? (p.data.mode === 'five_swing' ? '—' : p.data.strict_match ? 'MATCH' : 'NO_MATCH') : ''),
+        valueGetter: (p) => (p.data ? (p.data.mode !== 'weekly' ? '—' : p.data.strict_match ? 'MATCH' : 'NO_MATCH') : ''),
         headerTooltip: 'Some pair of bar sizes passes the price gate with complete MACD sequences on both sides',
       },
       {
         field: 'complete_pairs',
         headerName: 'Complete',
         width: 100,
-        valueFormatter: (p) => (p.data?.mode === 'five_swing' || p.value == null ? '' : `${p.value} of 64`),
+        valueFormatter: (p) => (p.data?.mode !== 'weekly' || p.value == null ? '' : `${p.value} of 64`),
         headerTooltip: 'Pairs of bar sizes with complete MACD sequences and crossovers on both sides',
       },
       {
@@ -361,7 +362,7 @@ export function RatioMatchPage({ theme }: Props) {
           {run.running ? 'Stop' : 'Run'}
         </button>
         <span className="recognition-for">
-          Search: {referenceCount} historical × {currentCount.toLocaleString()} current ratios · {usePreset ? '8H vs ' + [...sizes].join(', ') : '1–8W grid plus 8H session vs 1W five-swing matches'}
+          Search: {referenceCount} historical × {currentCount.toLocaleString()} current ratios · {usePreset ? '8H vs ' + [...sizes].join(', ') : '1–8W grid, 3D vs 1–8W four-phase and 8H vs 1W five-swing'}
         </span>
         {run.total > 0 && (
           <span>

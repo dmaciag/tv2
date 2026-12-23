@@ -44,7 +44,7 @@ class RatioMatchRow(BaseModel):
     """A weekly-grid result or a separate five-swing formation."""
 
     preset: bool = False
-    mode: Literal["weekly", "five_swing"] = "weekly"
+    mode: Literal["weekly", "five_swing", "four_phase"] = "weekly"
     target_start: int | None = None
     rejection_error: float | None = None
     target: str
@@ -58,7 +58,7 @@ class RatioMatchRow(BaseModel):
     direction: str  # of the target's dominant leg: BEAR or BULL
     mirrored: bool  # BULL is measured on 1/R
     target_tf: int  # weeks per bar
-    reference_tf: int  # session-reset hours in five_swing mode, otherwise weeks
+    reference_tf: int  # session-reset hours in five_swing mode, days in four_phase, otherwise weeks
     mean_error: float  # E, the mean of the four below; a distance, not a percentage
     price_error: float
     macd_error: float
@@ -101,7 +101,7 @@ class RatioMatchProgress(BaseModel):
 
 class PairRequest(BaseModel):
     preset: bool = False
-    mode: Literal["weekly", "five_swing"] = "weekly"
+    mode: Literal["weekly", "five_swing", "four_phase"] = "weekly"
     target_numerator: str
     target_denominators: list[str] = Field(..., min_length=1, max_length=3)
     reference_numerator: str

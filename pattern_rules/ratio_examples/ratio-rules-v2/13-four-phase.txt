@@ -1,0 +1,23 @@
+FOUR-PHASE BEAR MATCH
+
+Run independently for every ordered historical basket and current ratio in manual Recognize. Use module 01 ratios and MACD(12,26,9) of unlogged closes. Use the MACD line M for detection. Show its signal for context.
+
+Historical bars use every third common session close from inception. Reject gaps in the joint session series. Apply module 04 turn to these bars with 60 bars per side and a 10x reversal. End the comparison at the historical minimum. Require the full current weekly series to qualify as BEAR and include the latest completed week. Take every h-th close counting back from the end for each h in 1..8. Never crop a current rebound. Keep all current bars on the chart.
+
+For each side with at least 60 bars, write P for price, n for length and use zero-based indices.
+H = argmax P, L = argmin P. Require 25 <= H < L, L >= .8(n-1) and P[H] >= 1.5 P[0].
+K = argmin M over [H,L). Require K-H >= 3 and L-K >= 6. D = -M[K] > 0 and A = max finite M through K > 0.
+U = argmax M over [K,L). Require M[U]-M[K] >= .35 D.
+J = last local MACD high in [U,L-3] reaching at least M[U]-.10(M[U]-M[K]). This includes repeated attempts in the range. Require J-K >= 3.
+F = argmin M over [J,L]. Require J < F < L, .65 <= -M[F]/D <= 1, M[U]-M[F] >= .25 D, P[F] < P[K] and P[L] <= .5 P[K].
+B = max P over [K,J]. Require 1.1 P[K] <= B < P[H] and .5 <= P[J]/P[K] <= 1.5.
+Show [0,H], [H,K], [K,J], [J,L] as rise, momentum loss, bounce and range, final decline. Leave bars after L visible. Reject any missing required event.
+
+Compare these vectors, using natural log componentwise.
+Price = ln(P[H]/P[0], P[H]/P[K], B/P[K], B/P[L]).
+Require the fourth move larger than the first and second, and the third smaller than the second. Measure the final drawdown from the range high.
+MACD = (D/A, (M[U]-M[K])/D, -M[F]/D, (M[U]-M[F])/D).
+Level = (1-P[K]/P[H], 1-P[L]/B, 1-P[L]/P[K], -M[F]/D).
+Timing = (H,K-H,J-K,L-J)/L.
+For each of Price, MACD and Level use mean_i(abs(x_i-y_i)/max(x_i,y_i)). For Timing use .5 sum_i abs(x_i-y_i).
+Similarity = 100 (1 - mean of the four errors). Require unrounded similarity >= 75. Full-path correlations are diagnostic. No ticker, calendar date, fixed result or whole-path correlation decides eligibility. This is a heuristic similarity, not a probability.

@@ -7,3 +7,6 @@ The five-swing mode is limited to a bearish 1W target and a session-based 8H his
 
 Saved-preset scan and Similarity
 Added request-level coverage for empty historical tickers plus the saved SNDK/RKLB 8H preset. Its first session is February 24, 2025. The 1W target passes with the same result alone or alongside 2W, 3W and 4W. This replay uses recorded prices and does not guarantee future matches.
+
+Four-phase detector
+Module 13 compares phase magnitudes, momentum, levels and durations. The manual historical scan of APP and CHGG against TTD over the geometric mean of TSLA and NVDA yielded 75.8% at 3D vs 4W and 77.8% at 3D vs 5W on the Dec 18, 2026 weekly close. This development example informed the rules. Recompute on new data. The regression test uses renamed inputs.
