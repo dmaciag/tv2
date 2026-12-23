@@ -1,6 +1,6 @@
-"""The weekly grid and the separate session-to-week five-swing comparison.
+"""Weekly and daily three-window grids, five-swing and four-phase comparisons.
 
-See session_match.py for the second branch. The grid below is unchanged.
+Daily references use right-aligned bars. All three-window grids require comparable widths and scatter.
 
 Sections 5 to 8 of pattern_rules/ratio_examples/TSLA_CHGG_3W_TTD_NVDA_5W/TSLA_CHGG_3W_TTD_NVDA_5W.txt.
 
@@ -39,6 +39,11 @@ PEAK_REACH = 0.10  # the MACD peak is within this share of the bars from the pri
 MIN_BOUNCE = 0.05  # of the first-peak-to-deep-low MACD fall
 PRICE_RMSE = 0.12  # the price gate
 PRICE_R = 0.90
+MIN_WIDTH_RATIO = 0.75
+MAX_WIDTH_GAP = 0.10
+MAX_SCATTER_RATIO = 2.0
+SCATTER_TOLERANCE = 0.03
+DAILY_SIZES = (1, 2, 3, 4)
 KEEP = 3  # best historical matches kept per current ratio
 BATCH = 16
 WORKERS = max(1, (os.cpu_count() or 2) - 1)
@@ -92,12 +97,13 @@ def events(prices: np.ndarray, m_line: np.ndarray, signal: np.ndarray) -> tuple[
 
 @dataclass
 class Measured:
-    """One side on every bar size: stacks of vectors, row h-1 for h-week bars. NaN where a size has no sequence."""
+    """One row per size. Missing sequences use NaN."""
 
     price: np.ndarray  # (8, 201)
     macd: np.ndarray  # (8, 201)
     level: np.ndarray  # (8, 3)
     timing: np.ndarray  # (8, 3)
+    scatter: np.ndarray
     sequence: np.ndarray  # (8,) the events were found
     crossover: np.ndarray  # (8,) and the crossover too
     lead: np.ndarray  # (8,) bars from the MACD low to the price low
@@ -116,18 +122,47 @@ def _vectors(prices: np.ndarray, m_line: np.ndarray, e: Events | None):
     return price, grid(M[e.p : e.l + 1] / (M[e.p] - M[e.m])), level, timing
 
 
-def measure(side: Side, end_aligned: bool) -> Measured:
+def window_scatter(m: np.ndarray, e: Events | None) -> np.ndarray:
+    """RMS vertical residual around each independent OLS fit, in sequence range units."""
+    missing = np.full(3, np.nan)
+    if e is None:
+        return missing
+    scale = np.ptp(m[e.p:e.l+1])
+    if not np.isfinite(scale) or scale <= 0:
+        return missing
+    values = []
+    for start, stop in ((e.p, e.i), (e.i, e.m), (e.m, e.l)):
+        y = m[start:stop+1]
+        if len(y) < 3:
+            return missing
+        x = np.arange(len(y)) - (len(y)-1)/2
+        residual = y - y.mean() - x * (x @ y / (x @ x))
+        values.append(np.sqrt(np.mean(residual**2))/scale)
+    return np.asarray(values)
+
+
+def scatter_matches(a, b):
+    small, large = np.minimum(a, b), np.maximum(a, b)
+    allowance = np.maximum(MAX_SCATTER_RATIO*small, small + SCATTER_TOLERANCE)
+    return np.all(np.isfinite(large) & (large <= allowance + 1e-12), axis=-1)
+
+
+def measure(side: Side, end_aligned: bool, sizes=WEEKS) -> Measured:
     rows = []
-    for h in WEEKS:
+    noise = []
+    for h in sizes:
         _, prices, _ = bars(side, h, end_aligned)
         e = None
         if len(prices) >= 2:
             m_line, signal = macd(prices)
             e, _ = events(prices, m_line, signal)
+            noise.append(window_scatter(m_line, e))
             rows.append((*_vectors(prices, m_line, e), e))
         else:
+            noise.append(np.full(3, np.nan))
             rows.append((np.full(201, np.nan), np.full(201, np.nan), np.full(3, np.nan), np.full(3, np.nan), None))
     return Measured(
+        scatter=np.stack(noise),
         price=np.stack([r[0] for r in rows]),
         macd=np.stack([r[1] for r in rows]),
         level=np.stack([r[2] for r in rows]),
@@ -139,6 +174,26 @@ def measure(side: Side, end_aligned: bool) -> Measured:
 
 
 # Section 8: the 8 × 8 grid of a pair
+
+
+def window_shares(timing: np.ndarray) -> np.ndarray:
+    """From normalized i,j,m positions return the durations p→i, i→m, m→l.
+    j is the bounce inside W2. Dates and bars after the price low do not affect widths.
+    """
+    i, m = timing[..., 0], timing[..., 2]
+    return np.stack((i, m-i, 1-m), axis=-1)
+
+
+def widths_match(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """All three paired shares must agree in relative and absolute terms."""
+    small, large = np.minimum(a, b), np.maximum(a, b)
+    # Equality at the thresholds is inclusive despite floating-point subtraction.
+    return np.all(
+        np.isfinite(large) & (small > 0)
+        & (small + 1e-12 >= MIN_WIDTH_RATIO * large)
+        & (large - small <= MAX_WIDTH_GAP + 1e-12),
+        axis=-1,
+    )
 
 
 @dataclass
@@ -154,16 +209,21 @@ class Grid:
     r_macd: np.ndarray
     complete: np.ndarray
 
+    width_pass: np.ndarray
+    scatter_pass: np.ndarray
+
     def best(self) -> tuple[int, int] | None:
-        """Lowest mean error; a tie goes to the first in the table's order."""
+        """Prefer a strict pass, then the lowest error among width-compatible diagnostics."""
         if not np.isfinite(self.mean).any():
             return None
-        flat = int(np.nanargmin(self.mean))
-        return flat // len(WEEKS), flat % len(WEEKS)
+        passed = self.passes()
+        ranked = np.where(passed, self.mean, np.nan) if passed.any() else self.mean
+        flat = int(np.nanargmin(ranked))
+        return divmod(flat, self.mean.shape[1])
 
     def passes(self) -> np.ndarray:
         with np.errstate(invalid="ignore"):
-            return self.complete & (self.price <= PRICE_RMSE) & (self.r_price >= PRICE_R)
+            return self.complete & self.width_pass & self.scatter_pass & np.isfinite(self.mean) & (self.price <= PRICE_RMSE) & (self.r_price >= PRICE_R)
 
 
 def compare(target: Measured, reference: Measured) -> Grid:
@@ -173,10 +233,12 @@ def compare(target: Measured, reference: Measured) -> Grid:
     level = rmse(t(target.level), r(reference.level))
     timing = rmse(t(target.timing), r(reference.timing))
     complete = t(target.crossover) & r(reference.crossover)
-    mean = np.where(complete, (price + macd_e + level + timing) / 4, np.nan)
+    width_pass = widths_match(t(window_shares(target.timing)), r(window_shares(reference.timing)))
+    scatter_pass = scatter_matches(t(target.scatter), r(reference.scatter))
+    mean = np.where(complete & width_pass & scatter_pass, (price + macd_e + level + timing) / 4, np.nan)
     return Grid(
         price, macd_e, level, timing, mean,
-        corr(t(target.price), r(reference.price)), corr(t(target.macd), r(reference.macd)), complete,
+        corr(t(target.price), r(reference.price)), corr(t(target.macd), r(reference.macd)), complete, width_pass, scatter_pass,
     )  # fmt: skip
 
 
@@ -193,6 +255,7 @@ class Reference:
     multiple: float
     weeks: int
     measured: dict[bool, Measured]  # by end_aligned
+    daily: bool = False
 
 
 @dataclass
@@ -229,6 +292,34 @@ def references(weekly: dict, historical_tickers: list[str]) -> tuple[list[Refere
     return found, rejected
 
 
+def session_ratio(daily, top, bottom):
+    legs = [daily.get(t, {}) for t in (top, *bottom)]
+    if not all(legs):
+        return np.array([]), np.array([])
+    first = max(min(d) for d in legs)
+    dates = sorted(t for t in set.union(*(set(d) for d in legs)) if t >= first)
+    if any(t not in leg for leg in legs for t in dates):
+        return np.array([]), np.array([])
+    values = np.array([[leg[t] for t in dates] for leg in legs])
+    return np.asarray(dates), values[0] / np.prod(values[1:], axis=0)**(1/len(bottom))
+
+
+def daily_references(daily, tickers):
+    """Recompute each size from session closes, including the historical turn."""
+    for top, bottom in _ratios(tickers, tickers):
+        dates, p = session_ratio(daily, top, bottom)
+        for q in (BEAR, -BEAR):
+            pivot, _ = turn(p, q)
+            if pivot is None:
+                continue
+            name = ratio_name(top, bottom)
+            side = historical(name, dates, p, q, pivot)
+            measured = measure(side, True, DAILY_SIZES)
+            if measured.crossover.any():
+                yield Reference(name, top, bottom, q, int(dates[pivot.pivot]), pivot.multiple,
+                                int((dates[pivot.pivot]-dates[0])//604800)+1, {True: measured}, daily=True)
+
+
 def match_target(weekly: dict, top: str, bottom: tuple[str, ...], refs: list[Reference]) -> TargetResult:
     name = ratio_name(top, bottom)
     result = TargetResult(name)
@@ -248,38 +339,40 @@ def match_target(weekly: dict, top: str, bottom: tuple[str, ...], refs: list[Ref
     measured = {a: measure(side, a) for a in ALIGNMENTS}
     scored = []
     for ref in ours:
-        forward = compare(measured[False], ref.measured[False])
+        # Hold the right edge fixed while evaluating all coarser daily references.
+        forward = compare(measured[ref.daily], ref.measured[ref.daily])
         best = forward.best()
         if best is None:
             continue
-        backward = compare(measured[True], ref.measured[True])
-        back = backward.best()
+        backward = forward if ref.daily else compare(measured[True], ref.measured[True])
+        back = None if ref.daily else backward.best()
         a, b = best
         passes = forward.passes()
         scored.append(
             RatioMatchRow(
+                mode="daily" if ref.daily else "weekly",
                 target=name, target_numerator=top, target_denominators=list(bottom), target_weeks=len(r),
                 reference=ref.name, reference_numerator=ref.numerator, reference_denominators=list(ref.denominators),
                 reference_weeks=ref.weeks, direction=d.name, mirrored=d.q != BEAR,
-                target_tf=WEEKS[a], reference_tf=WEEKS[b],
+                target_tf=WEEKS[a], reference_tf=DAILY_SIZES[b] if ref.daily else WEEKS[b],
                 mean_error=float(forward.mean[a, b]), price_error=float(forward.price[a, b]),
                 macd_error=float(forward.macd[a, b]), level_error=float(forward.level[a, b]),
                 timing_error=float(forward.timing[a, b]),
                 price_r=float(forward.r_price[a, b]), macd_r=float(forward.r_macd[a, b]),
                 price_pass=bool(forward.price[a, b] <= PRICE_RMSE and forward.r_price[a, b] >= PRICE_R),
-                strict_match=bool(passes.any()), complete_pairs=int(forward.complete.sum()),
+                strict_match=bool(passes[a, b]), complete_pairs=int(forward.complete.sum()),
                 end_target_tf=WEEKS[back[0]] if back else None, end_reference_tf=WEEKS[back[1]] if back else None,
                 end_mean_error=float(backward.mean[back]) if back else None,
                 winner_changes=back is not None and back != best,
                 pivot=ref.pivot_week, reversal=ref.multiple,
-                target_lead=float(measured[False].lead[a]), reference_lead=float(ref.measured[False].lead[b]),
+                target_lead=float(measured[ref.daily].lead[a]), reference_lead=float(ref.measured[ref.daily].lead[b]),
             )
         )  # fmt: skip
     # Hidden weekly near misses must not consume the three slots ahead of a match.
     scored.sort(key=lambda row: (not row.strict_match, row.mean_error))
     result.rows = scored[:KEEP]
     if not scored:
-        result.skipped = "no bar sizes with complete MACD sequences on both sides"
+        result.skipped = "no bar sizes with complete MACD sequences and compatible window widths and scatter"
     return result
 
 
@@ -361,6 +454,7 @@ class PatternRecognitionService:
 
         available = [t for t in historical_tickers if t in weekly]
         refs, rejected = references(weekly, available)
+        refs.extend(daily_references(daily, available))
         sessions = [ref for top, bottom in _ratios(available, available)
                     if (ref := session_match.reference(daily, top, bottom)) is not None]
         done += 1
@@ -460,7 +554,13 @@ class PatternRecognitionService:
         d = direction(r)
         if not d.q:
             raise ValueError(f"{ratio_name(*target)}: direction inconclusive, {d.reason}")
-        ref_weeks, ref_r = ratio_series(weekly, *reference)
+        if mode == "daily":
+            if reference_tf not in DAILY_SIZES:
+                raise ValueError("Expected a 1D through 4D historical reference")
+            ref_weeks, ref_r = session_ratio(daily, *reference)
+            end_aligned = True
+        else:
+            ref_weeks, ref_r = ratio_series(weekly, *reference)
         t, reason = turn(ref_r, d.q)
         if t is None:
             raise ValueError(f"{ratio_name(*reference)}: {reason}")
@@ -475,6 +575,7 @@ class PatternRecognitionService:
             e, why = events(prices, m_line, signal)
             out.append(
                 PairSide(
+                    timeframe=f"{h}D" if mode == "daily" and out else None,
                     name=side.name, weeks=h, mirrored=side.mirrored, times=labels.tolist(), closes=actual.tolist(),
                     measured=prices.tolist(),
                     macd=[None if not np.isfinite(v) else float(v) for v in m_line],

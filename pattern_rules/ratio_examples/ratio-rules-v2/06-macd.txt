@@ -16,3 +16,9 @@ c = first crossover with m<c<=l. Report lead=l-m and divergence=(Q[l]<Q[m] and M
 W1 [p,i] first loss. W2 [i,m] rebound through j and second loss. W3 [m,l] recovery into the price low. Keep all later observations.
 If a first peak exists but no qualifying rebound, report the observed single decline [p,m] when m>p. If m=l, report any supported declines but no recovery. If c is absent mark recovery unconfirmed. Never fill missing events with invented dates.
 Diagnostic only. If no positive peak exists, rerun the peak search without the positivity condition. Mark every resulting boundary provisional. This cannot satisfy strict matching. Do not shift or recenter MACD.
+
+PER-WINDOW VERTICAL SCATTER
+First compare widths under module 07. For diagnosis measure scatter even when widths fail.
+Fit raw MACD separately in [p,i], [i,m] and [m,l], including both endpoints. In each window x is the sequential bar index centered on its window mean. Fit y_hat = mean(M) + x * sum(x*M)/sum(x*x). Require at least three finite observations per fit.
+Let A = max(M[p:l+1]) - min(M[p:l+1]). Require finite A > 0.
+For each window N = sqrt(mean((M-y_hat)^2))/A. This dimensionless scatter includes curvature as well as short-term fluctuations. Use the same A for all three windows on that side. Never fit the signal in place of MACD.

@@ -11,7 +11,7 @@ from app.shape_recognition.stocks import STOCKS
 router = APIRouter(prefix="/api/ratio-match", tags=["ratio match"])
 
 # The historical side: the tickers whose ratios formed a direction and reversed it.
-HISTORICAL = ["TSLA", "CHGG", "NVDA", "APP", "AMZN", "SNDK", "RKLB"]
+HISTORICAL = ["TSLA", "CHGG", "NVDA", "APP", "MRNA", "AMZN", "SNDK", "RKLB"]
 # The current side's numerators. Figma trades as FIG, Salesforce as CRM.
 NUMERATORS = ["TEAM", "CHGG", "GTLB", "TTD", "FIG", "FVRR", "TSLA", "AMZN", "CRM"]
 

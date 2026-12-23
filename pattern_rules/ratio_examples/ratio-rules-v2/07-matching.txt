@@ -10,6 +10,14 @@ r=sum(x*y)/sqrt(sum(x^2)*sum(y^2))
 RMSE=sqrt(mean((X-Y)^2))
 Reject undefined price metrics. For every pair report price r and Eprice=RMSE between vectors grid((ln(P)-min(ln(P)))/range(ln(P))) using every selected bar.
 
+MANDATORY THREE-WINDOW WIDTH TEST
+Apply to every three-window comparison before scoring, including synthetic bars and both alignments. Use each side's own bar indices from module 06. Require p < i < j < m < l.
+T = l - p. Compute W = (i-p, m-i, l-m) / T using elapsed bar intervals.
+The bounce j is inside W2. It does not end W2. Do not include warm-up or post-low bars in T. Preserve the full price history for its own comparison and display.
+For each k = 1,2,3, let a = W_history[k] and b = W_current[k].
+Require finite positive shares, min(a,b) >= 0.75*max(a,b) and abs(a-b) <= 0.10.
+Use unrounded shares. These inclusive tolerances are modeling defaults. If even one window fails, leave E blank, exclude the pair from ranking and continue to the next size. Never average away a failed window or stretch individual windows. Select a strict passing pair ahead of any diagnostics. This gate does not apply to the independent four-phase and five-swing detectors.
+
 For complete events from 06-macd.txt build on each side
 D=M[p]-M[i]
 Vmacd=grid(M[p:l+1]/(M[p]-M[m]))
@@ -27,3 +35,7 @@ Report module 10 shape and timing distances, then module 12 rejection distances 
 
 DISPLAY SCORE
 Similarity (%) = 100 * max(0, min(1, 1 - E)). Use unrounded E, sort descending and display one decimal place. The score summarizes the four distances in each template. It is not a probability. The rejection distance and other eligibility checks remain independent and cannot be bypassed by the display score.
+
+THREE-WINDOW SCATTER AND RESAMPLING
+For every corresponding pair of module 06 scatter values let lo=min(N_left,N_right), hi=max(N_left,N_right). Require hi <= max(2*lo,lo+0.03) separately in each window. This modeling tolerance allows a three-percentage-point difference for nearly straight lines. Missing measurements cannot qualify. Exclude failures before scoring.
+In the manual scan evaluate session references at 1D, 2D, 3D, 4D against each fixed weekly target size. Freeze daily history at the qualified turn. Form non-overlapping blocks from the right, keeping the last close per block on each side. For every coarser candidate recalculate MACD, signal, event boundaries, width and scatter from scratch. Continue through the remaining sizes even when an earlier size fails. Compare weekly references separately. A smoother line cannot supply a missing recovery. Projected timestamps are for diagnostics only.

@@ -10,3 +10,7 @@ Added request-level coverage for empty historical tickers plus the saved SNDK/RK
 
 Four-phase detector
 Module 13 compares phase magnitudes, momentum, levels and durations. The manual historical scan of APP and CHGG against TTD over the geometric mean of TSLA and NVDA yielded 75.8% at 3D vs 4W and 77.8% at 3D vs 5W on the Dec 18, 2026 weekly close. This development example informed the rules. Recompute on new data. The regression test uses renamed inputs.
+
+Three-window duration gate
+The APP/MRNA 2D vs TTD/NVDA 5W example has elapsed widths (16,13,76)/105 vs (14,20,24)/58. W3 alone takes 72.38% vs 41.38%. The earlier 81.6% aggregate is ineligible. Module 07 now rejects each incompatible size before ranking. This test concerns duration rather than within-window noise.
+Per-window regression residuals added. APP/MRNA 2D W3 scatter is 7.62% against TTD/NVDA 5W at 0.86%. 3D and 4D reach their lowest post-peak MACD at the price low, leaving no independent W3.

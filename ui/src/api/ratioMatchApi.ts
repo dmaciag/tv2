@@ -25,7 +25,7 @@ export interface RatioMatchOptions {
 /** One current ratio against one historical ratio, at the bar sizes with the lowest mean error. */
 export interface RatioMatchRow {
   preset: boolean
-  mode: 'weekly' | 'five_swing' | 'four_phase'
+  mode: 'weekly' | 'daily' | 'five_swing' | 'four_phase'
   rejection_error: number | null
   target_start: number | null
   target: string

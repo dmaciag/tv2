@@ -135,7 +135,7 @@ export function RatioMatchPage({ theme }: Props) {
   )
 
   function addSteps(steps: RatioMatchStep[]) {
-    // Dedicated formation rows already passed their own gates. strict_match is weekly-only.
+    // Dedicated formation rows already passed their own gates. strict_match covers the three-window comparisons.
     const rows = steps.flatMap((s) => s.rows).filter(row => row.mode === 'five_swing' || (row.mode === 'four_phase' && row.similarity_pct >= 75) || row.strict_match === true)
     const errors = steps.flatMap((s) => s.errors)
     const last = steps[steps.length - 1]
@@ -176,7 +176,7 @@ export function RatioMatchPage({ theme }: Props) {
         headerName: 'Historical',
         children: [
           { field: 'reference', headerName: 'Ratio', minWidth: 190, flex: 1.6, pinned: 'left' },
-          { field: 'reference_tf', headerName: 'TF', width: 70, valueFormatter: (p: ValueFormatterParams<RatioMatchRow, number>) => p.data?.mode === 'five_swing' ? '8H' : p.data?.mode === 'four_phase' ? '3D' : weeks(p) },
+          { field: 'reference_tf', headerName: 'TF', width: 70, valueFormatter: (p: ValueFormatterParams<RatioMatchRow, number>) => p.data?.mode === 'five_swing' ? '8H' : p.data?.mode === 'four_phase' ? '3D' : p.data?.mode === 'daily' ? `${p.value}D` : weeks(p) },
         ],
       },
       {
@@ -197,8 +197,8 @@ export function RatioMatchPage({ theme }: Props) {
         headerTooltip: '100 × (1 − mean error), limited to 0–100%. A shape score within each formation, not a probability.',
       },
       {
-        colId: 'formation', headerName: 'Formation', width: 164,
-        valueGetter: (p) => p.data?.mode === 'five_swing' ? 'Five-swing match' : p.data?.mode === 'four_phase' ? 'Four-phase match' : 'Weekly match',
+        colId: 'formation', headerName: 'Formation', width: 190,
+        valueGetter: (p) => p.data?.mode === 'five_swing' ? 'Five-swing match' : p.data?.mode === 'four_phase' ? 'Four-phase match' : p.data?.mode === 'daily' ? 'Three-window match' : 'Weekly match',
         headerTooltip: 'Five-swing matches compare 8H session history to weekly bars with a sharp final rejection.',
       },
       { field: 'rejection_error', headerName: 'Swing 5', width: 104, valueFormatter: error4 },
@@ -223,10 +223,10 @@ export function RatioMatchPage({ theme }: Props) {
       { field: 'macd_r', headerName: 'MACD r', width: 90, valueFormatter: r3 },
       {
         field: 'price_pass',
-        headerName: 'Weekly gate',
+        headerName: 'Price gate',
         width: 105,
         cellDataType: 'boolean',
-        valueGetter: p => p.data?.mode === 'weekly' ? p.data.price_pass : null,
+        valueGetter: p => p.data?.mode === 'weekly' || p.data?.mode === 'daily' ? p.data.price_pass : null,
         headerTooltip: 'Legacy thresholds only. Formation eligibility is shown under Formation.',
       },
       {
@@ -234,7 +234,7 @@ export function RatioMatchPage({ theme }: Props) {
         headerName: 'Strict',
         width: 115,
         cellDataType: 'text',
-        valueGetter: (p) => (p.data ? (p.data.mode !== 'weekly' ? '—' : p.data.strict_match ? 'MATCH' : 'NO_MATCH') : ''),
+        valueGetter: (p) => (p.data ? (p.data.mode !== 'weekly' && p.data.mode !== 'daily' ? '—' : p.data.strict_match ? 'MATCH' : 'NO_MATCH') : ''),
         headerTooltip: 'Some pair of bar sizes passes the price gate with complete MACD sequences on both sides',
       },
       {
@@ -362,7 +362,7 @@ export function RatioMatchPage({ theme }: Props) {
           {run.running ? 'Stop' : 'Run'}
         </button>
         <span className="recognition-for">
-          Search: {referenceCount} historical × {currentCount.toLocaleString()} current ratios · {usePreset ? '8H vs ' + [...sizes].join(', ') : '1–8W grid, 3D vs 1–8W four-phase and 8H vs 1W five-swing'}
+          Search: {referenceCount} historical × {currentCount.toLocaleString()} current ratios · {usePreset ? '8H vs ' + [...sizes].join(', ') : '1–4D and 1–8W references vs 1–8W, 3D vs 1–8W four-phase and 8H vs 1W five-swing'}
         </span>
         {run.total > 0 && (
           <span>
