@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AllCommunityModule,
-  colorSchemeDarkBlue,
   ModuleRegistry,
-  themeQuartz,
   type ColDef,
   type ICellRendererParams,
   type IRowNode,
@@ -23,6 +21,7 @@ import { shoeSearch, tickersIn } from '../types/shoeSearch'
 import type { Theme } from '../types/theme'
 import { ShoeChartModal } from './ShoeChartModal'
 import { ShoeIcon } from './ShoeIcon'
+import { COMPACT_COLUMN, compactGridTheme, openFilterOnHeaderDoubleClick } from './gridCompact'
 import './ShoesPage.css'
 
 ModuleRegistry.registerModules([AllCommunityModule])
@@ -54,7 +53,7 @@ type Tab = 'run' | 'saved'
 // The box in the header selects every row that passes the filters, not only those in view.
 const SELECTION: RowSelectionOptions = { mode: 'multiRow', selectAll: 'filtered' }
 
-const DEFAULT_COLUMN: ColDef = { sortable: true, filter: true, resizable: true }
+const DEFAULT_COLUMN: ColDef = { sortable: true, filter: true, resizable: true, ...COMPACT_COLUMN }
 
 interface Props {
   theme: Theme
@@ -250,7 +249,7 @@ export function ShoesPage({ theme, patternSettingsVersion }: Props) {
   }, [columnDefs])
 
   const gridTheme = useMemo(
-    () => (theme === 'dark' ? themeQuartz.withPart(colorSchemeDarkBlue) : themeQuartz),
+    () => compactGridTheme(theme),
     [theme],
   )
 
@@ -440,6 +439,7 @@ export function ShoesPage({ theme, patternSettingsVersion }: Props) {
           <AgGridReact<ShoeRow>
             ref={gridRef}
             theme={gridTheme}
+            onGridReady={openFilterOnHeaderDoubleClick}
             rowData={NO_ROWS}
             columnDefs={columnDefs}
             getRowId={(p) => `${p.data.ratio}:${p.data.timeframe}:${p.data.direction}`}
@@ -468,6 +468,7 @@ export function ShoesPage({ theme, patternSettingsVersion }: Props) {
           <AgGridReact<SavedShoeRow>
             ref={savedGridRef}
             theme={gridTheme}
+            onGridReady={openFilterOnHeaderDoubleClick}
             rowData={saved}
             columnDefs={savedColumnDefs}
             getRowId={(p) => String(p.data.id)}

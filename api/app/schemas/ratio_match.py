@@ -8,10 +8,37 @@ class RatioMatchStock(BaseModel):
     label: str
 
 
+PresetTimeframe = Literal[
+    "1H", "2H", "3H", "4H", "6H", "8H", "1D", "2D", "3D", "4D", "5D", "6D", "7D", "1W", "2W", "3W", "4W"
+]
+TICKER = r"^\^?[A-Za-z0-9][A-Za-z0-9.=-]{0,15}$"
+
+
 class RatioPreset(BaseModel):
-    numerator: Literal["SNDK"]
-    denominators: tuple[Literal["RKLB"]]
-    timeframe: Literal["8H"]
+    """A saved historical pattern: the pair and bar size whose five-swing formation is looked for and compared."""
+
+    numerators: list[str] = Field(..., min_length=1, max_length=2)
+    denominators: list[str] = Field(..., min_length=1, max_length=2)
+    timeframe: PresetTimeframe
+
+    @model_validator(mode="after")
+    def check_tickers(self):
+        import re
+
+        names = [*self.numerators, *self.denominators]
+        if not all(re.match(TICKER, n) for n in names):
+            raise ValueError("Invalid ticker")
+        if len({n.upper() for n in names}) != len(names):
+            raise ValueError("A ticker can only be used once in a pair")
+        return self
+
+
+class SavedPatternOut(RatioPreset):
+    id: int
+
+
+class PatternTimeframe(BaseModel):
+    timeframe: PresetTimeframe
 
 
 class RatioMatchOptions(BaseModel):
@@ -19,14 +46,15 @@ class RatioMatchOptions(BaseModel):
     numerators: list[RatioMatchStock]
     denominators: list[RatioMatchStock]
     max_basket: int
-    presets: list[RatioPreset] = [RatioPreset(numerator="SNDK", denominators=("RKLB",), timeframe="8H")]
+    presets: list[RatioPreset] = [RatioPreset(numerators=["SNDK"], denominators=["RKLB"], timeframe="8H")]
 
 
 class RatioMatchRequest(BaseModel):
     historical: list[str] = Field(default_factory=list, max_length=20)
-    presets: list[RatioPreset] = Field(default_factory=list, max_length=1)
-    target_timeframes: list[Literal["1W", "2W", "3W", "4W"]] = Field(
-        default_factory=lambda: ["1W"], min_length=1, max_length=4
+    presets: list[RatioPreset] = Field(default_factory=list, max_length=30)
+    # The current side's bar sizes, whatever the historical side's are. None: 1W with presets, otherwise all eight.
+    target_timeframes: list[Literal["1W", "2W", "3W", "4W", "5W", "6W", "7W", "8W"]] | None = Field(
+        default=None, min_length=1, max_length=8
     )
     numerators: list[str] = Field(..., min_length=1, max_length=60)
     denominators: list[str] = Field(..., min_length=1, max_length=60)
@@ -60,6 +88,7 @@ class RatioMatchRow(BaseModel):
     mirrored: bool  # BULL is measured on 1/R
     target_tf: int  # weeks per bar
     reference_tf: int  # session-reset hours in five_swing mode, days in four_phase, otherwise weeks
+    reference_timeframe: str = ""  # a saved pattern's bar size, as chosen: 8H, 3D, 2W
     mean_error: float  # E, the mean of the four below; a distance, not a percentage
     price_error: float
     macd_error: float
@@ -109,6 +138,7 @@ class PairRequest(BaseModel):
     reference_denominators: list[str] = Field(..., min_length=1, max_length=3)
     target_tf: int = Field(..., ge=1, le=8)
     reference_tf: int = Field(..., ge=1, le=8)
+    reference_timeframe: PresetTimeframe | None = None
     end_aligned: bool = False
 
 
@@ -125,6 +155,7 @@ class PairSide(BaseModel):
     mirrored: bool
     times: list[int]  # bar starts
     closes: list[float]  # the actual ratio
+    candles: list[list[float]] = []  # [open, high, low, close] of the series drawn, per bar
     measured: list[float]  # what the events are found on: 1/R when mirrored
     macd: list[float | None]
     signal: list[float | None]

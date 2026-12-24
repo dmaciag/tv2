@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import type { FibLevel } from '../api/fibApi'
+import type { ChartBoxes, MatchChart } from '../api/chartMatchingApi'
 import { chartStateApi, type ChartRef, type TimeRange } from '../api/chartStateApi'
 import { fractalApi, type FractalMatch } from '../api/fractalApi'
 import { indicatorApi } from '../api/indicatorApi'
@@ -16,6 +17,7 @@ import {
   type ChartData,
   type ChartTimeframe,
   type ExplodeTarget,
+  type IndicatorLine,
   type IndicatorResult,
   type Timeframe,
   type Variation,
@@ -61,10 +63,26 @@ const syntheticKey = (ticker: string, timeframe: ChartTimeframe) => `${ticker}:$
 
 // The real timeframes along the bottom row, the calculated ones stacked above them.
 const TIMEFRAME_ROWS = 3
-const TIMEFRAME_COLUMNS = TIMEFRAMES.map((tf) => ({
-  real: tf,
-  synthetic: SYNTHETIC_TIMEFRAMES.filter((s) => s.column === tf.value),
-}))
+// Every button with its grid column and row. Calculated timeframes marked `next` get a column after their real one.
+const TIMEFRAME_BUTTONS = (() => {
+  let column = 0
+  return TIMEFRAMES.flatMap((real) => {
+    const mine = SYNTHETIC_TIMEFRAMES.filter((s) => s.column === real.value)
+    const here = column + 1
+    const buttons = [
+      ...mine.filter((s) => !('next' in s)).map((tf) => ({ tf, column: here, row: TIMEFRAME_ROWS - tf.row })),
+      { tf: real, column: here, row: TIMEFRAME_ROWS },
+    ]
+    column += 1
+    if (mine.some((s) => 'next' in s)) {
+      column += 1
+      buttons.push(
+        ...mine.filter((s) => 'next' in s).map((tf) => ({ tf, column: column, row: TIMEFRAME_ROWS - tf.row })),
+      )
+    }
+    return buttons
+  })
+})()
 
 /** What the chart is showing, as far as undo is concerned: not its zoom, scale or overlays. */
 const stateKey = ({ ticker, timeframe, dual }: Query) =>
@@ -130,9 +148,13 @@ interface Props {
   /** Shared by the page and every chart. */
   theme: Theme
   onToggleTheme: () => void
+  /** Matching: send this chart's bars and lines up, and draw the shapes it shares with the other charts. */
+  matching?: boolean
+  onMatchSeries?: (panelId: string, chart: MatchChart | null) => void
+  matchBoxes?: ChartBoxes | null
 }
 
-export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveView, savedViews, selected, onSelect, fibLevels, onConfigureFib, patternSettingsVersion, onConfigurePatterns, theme, onToggleTheme }: Props) {
+export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveView, savedViews, selected, onSelect, fibLevels, onConfigureFib, patternSettingsVersion, onConfigurePatterns, theme, onToggleTheme, matching = false, onMatchSeries, matchBoxes = null }: Props) {
   // The top, then the bottom; `hover` follows the mouse while the bottom is still to be picked.
   const [fib, setFib] = useState<{ points: ChartPoint[]; hover: ChartPoint | null } | null>(null)
   // Everything this chart has shown since the page loaded, and where undo has got to in it.
@@ -614,6 +636,56 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
           rangesRef.current.set(syntheticKey(chart.ticker, shownSynthetic.value), range)
       : handleVisibleRangeChange
 
+  // Matching looks at the bars on screen. The range settles a moment after a pan or zoom stops.
+  const [matchRange, setMatchRange] = useState<TimeRange | null>(null)
+  const matchTimerRef = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(matchTimerRef.current), [])
+  const onRangeChange = (chart: ChartRef, range: TimeRange) => {
+    handleRangeChange(chart, range)
+    window.clearTimeout(matchTimerRef.current)
+    matchTimerRef.current = window.setTimeout(() => setMatchRange(range), 400)
+  }
+  const matchTicker = loaded?.data.ticker ?? ''
+  useEffect(() => {
+    if (!onMatchSeries) return
+    if (!matching || shownCandles.length === 0) {
+      onMatchSeries(panelId, null)
+      return
+    }
+    const lines = new Map<string, IndicatorLine>(
+      shownIndicators.flatMap((i) => i.lines.map((l): [string, IndicatorLine] => [`${i.id}.${l.key}`, l])),
+    )
+    const column = (key: string) => {
+      const line = lines.get(key)
+      if (!line) return []
+      const byTime = new Map(line.values.map((v) => [v.time, v.value]))
+      return shownCandles.map((c) => byTime.get(c.time) ?? null)
+    }
+    onMatchSeries(panelId, {
+      id: panelId,
+      label: `${label} ${matchTicker} ${shownTimeframe}`.trim(),
+      times: shownCandles.map((c) => c.time),
+      close: shownCandles.map((c) => c.close),
+      high: shownCandles.map((c) => c.high),
+      low: shownCandles.map((c) => c.low),
+      macd: column('macd.macd'),
+      adx: column('adx.adx'),
+      plus_di: column('adx.plus_di'),
+      minus_di: column('adx.minus_di'),
+      start: matchRange?.from ?? null,
+      end: matchRange?.to ?? null,
+    })
+  }, [matching, onMatchSeries, panelId, label, matchTicker, shownTimeframe, shownCandles, shownIndicators, matchRange])
+  useEffect(() => () => onMatchSeries?.(panelId, null), [onMatchSeries, panelId])
+  const priceBoxes = useMemo(
+    () => (matchBoxes?.price.length ? [...(fractalBoxes ?? []), ...matchBoxes.price] : fractalBoxes),
+    [fractalBoxes, matchBoxes],
+  )
+  const adxBoxes = useMemo(
+    () => (matchBoxes?.adx.length ? [...patternBoxes, ...matchBoxes.adx] : patternBoxes),
+    [patternBoxes, matchBoxes],
+  )
+
   const [saveStatus, setSaveStatus] = useState<'saving' | 'saved' | 'failed' | null>(null)
   const saveStatusTimerRef = useRef<number | undefined>(undefined)
 
@@ -741,15 +813,12 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
           Dual
         </button>
         <div className="timeframes" role="group" aria-label="Timeframe">
-          {TIMEFRAME_COLUMNS.flatMap(({ real, synthetic }, column) =>
-            [...synthetic, real].map(
-              (tf) =>
-                tf && (
+          {TIMEFRAME_BUTTONS.map(({ tf, column, row }) => (
                   <button
                     key={tf.value}
                     type="button"
                     className={`${'base' in tf ? 'synthetic' : ''} ${tf.value === timeframe ? 'active' : ''}`}
-                    style={{ gridRow: TIMEFRAME_ROWS - ('base' in tf ? tf.row : 0), gridColumn: column + 1 }}
+                    style={{ gridRow: row, gridColumn: column }}
                     aria-pressed={tf.value === timeframe}
                     disabled={!query}
                     title={
@@ -761,9 +830,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
                   >
                     {tf.label}
                   </button>
-                ),
-            ),
-          )}
+          ))}
         </div>
         <button type="submit" disabled={loading}>
           {loading ? 'Loading…' : 'Load'}
@@ -955,8 +1022,9 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         indicators={shownIndicators}
         view={explosion?.view ?? loaded?.view ?? null}
         changeBand={changeBand}
-        boxes={fractalBoxes}
-        adxBoxes={patternBoxes}
+        boxes={priceBoxes}
+        adxBoxes={adxBoxes}
+        macdBoxes={matchBoxes?.macd}
         onSelectAdxBox={setSelectedPattern}
         indicatorStretch={2}
         fibPoints={fibPoints}
@@ -970,7 +1038,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         joinTime={loaded?.joinTime ?? null}
         onPickTime={change?.phase === 'left' || change?.phase === 'right' ? pickChangeEdge : undefined}
         onDragPrice={change?.phase === 'drag' ? dragChange : undefined}
-        onVisibleRangeChange={handleRangeChange}
+        onVisibleRangeChange={onRangeChange}
         theme={theme}
         logScale={logScale}
         resetKey={resetKey}

@@ -8,14 +8,19 @@ export interface RatioMatchStock {
   label: string
 }
 
-interface Preset {
-  numerator: string
+export interface RatioPreset {
+  numerators: string[]
   denominators: string[]
   timeframe: string
 }
 
+/** A historical pattern saved in the database. */
+export interface SavedPattern extends RatioPreset {
+  id: number
+}
+
 export interface RatioMatchOptions {
-  presets: Preset[]
+  presets: RatioPreset[]
   historical: RatioMatchStock[]
   numerators: RatioMatchStock[]
   denominators: RatioMatchStock[]
@@ -41,6 +46,8 @@ export interface RatioMatchRow {
   /** Weeks per bar. */
   target_tf: number
   reference_tf: number
+  /** A saved pattern's bar size, such as 8H or 3D. */
+  reference_timeframe: string
   /** E: the mean of the four errors. A distance, not a percentage: lower is closer. */
   mean_error: number
   zone_scores?: number[]
@@ -94,6 +101,8 @@ export interface PairSide {
   mirrored: boolean
   times: number[]
   closes: number[]
+  /** [open, high, low, close] of each bar, of the series drawn. */
+  candles: [number, number, number, number][]
   /** What the events are found on: 1/R when mirrored. */
   measured: number[]
   macd: (number | null)[]
@@ -112,9 +121,27 @@ export interface PairChart {
 export const ratioMatchApi = {
   options: () => request<RatioMatchOptions>(`${BASE_URL}/options`),
 
+  patterns: () => request<SavedPattern[]>(`${BASE_URL}/patterns`),
+
+  addPattern: (pattern: RatioPreset) =>
+    request<SavedPattern>(`${BASE_URL}/patterns`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(pattern),
+    }),
+
+  retimePattern: (id: number, timeframe: string) =>
+    request<SavedPattern>(`${BASE_URL}/patterns/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ timeframe }),
+    }),
+
+  deletePattern: (id: number) => request<void>(`${BASE_URL}/patterns/${id}`, { method: 'DELETE' }),
+
   /** Has the API run the match, handing over its steps as they arrive. Resolves once every step has. */
   run: async (
-    body: { historical: string[]; numerators: string[]; denominators: string[]; presets?: Preset[]; target_timeframes?: string[] },
+    body: { historical: string[]; numerators: string[]; denominators: string[]; presets?: RatioPreset[]; target_timeframes?: string[] },
     signal: AbortSignal,
     onSteps: (steps: RatioMatchStep[]) => void,
   ) => {
@@ -140,6 +167,7 @@ export const ratioMatchApi = {
         reference_denominators: row.reference_denominators,
         target_tf: row.target_tf,
         reference_tf: row.reference_tf,
+        reference_timeframe: row.reference_timeframe || null,
       }),
     }),
 }

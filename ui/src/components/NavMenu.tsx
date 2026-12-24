@@ -1,7 +1,7 @@
 import './NavMenu.css'
 
 const PAGES = [
-  { id: 'charts', label: 'Charts' },
+  { id: 'charts', label: 'Superchart' },
   { id: 'shoes', label: 'Shoes' },
   { id: 'shapes', label: 'Shapes' },
   { id: 'shape-recognition', label: 'Recognize' },

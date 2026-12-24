@@ -42,6 +42,34 @@ function line(values: (number | null)[], x: (i: number) => number, y: (v: number
   return d
 }
 
+const UP = '#26a69a'
+const DOWN = '#ef5350'
+
+/** One candle per bar: a wick from low to high, a body from open to close, green if it closed up. */
+function Candles({ candles, x, y, spacing }: {
+  candles: [number, number, number, number][]
+  x: (i: number) => number
+  y: (v: number) => number
+  spacing: number
+}) {
+  const body = Math.max(1, Math.min(12, spacing * 0.7))
+  return (
+    <g className="pair-candles">
+      {candles.map(([open, high, low, close], i) => {
+        const color = close >= open ? UP : DOWN
+        const top = y(Math.max(open, close))
+        const bottom = y(Math.min(open, close))
+        return (
+          <g key={i} stroke={color} fill={color}>
+            <line x1={x(i)} x2={x(i)} y1={y(high)} y2={y(low)} strokeWidth={1} />
+            <rect x={x(i) - body / 2} y={top} width={body} height={Math.max(1, bottom - top)} strokeWidth={0} />
+          </g>
+        )
+      })}
+    </g>
+  )
+}
+
 function SideChart({ side }: { side: PairSide }) {
   const n = side.measured.length
   const e = side.events
@@ -52,8 +80,9 @@ function SideChart({ side }: { side: PairSide }) {
 
   // Log price on top, of the series the events are found on.
   const logs = side.measured.map(Math.log)
-  const lo = Math.min(...logs)
-  const hi = Math.max(...logs)
+  const candles = side.candles?.length === n ? side.candles : null
+  const lo = Math.min(...logs, ...(candles ?? []).map((c) => Math.log(c[2])))
+  const hi = Math.max(...logs, ...(candles ?? []).map((c) => Math.log(c[1])))
   const priceTop = PAD.top
   const yPrice = (v: number) => priceTop + (1 - (Math.log(v) - lo) / (hi - lo || 1)) * (PRICE_H - 8) + 4
   const priceTicks = [0, 0.5, 1].map((f) => Math.exp(lo + f * (hi - lo)))
@@ -124,7 +153,11 @@ function SideChart({ side }: { side: PairSide }) {
         <rect x={PAD.left} y={priceTop} width={inner} height={PRICE_H} className="pair-frame" />
         <rect x={PAD.left} y={macdTop} width={inner} height={MACD_H} className="pair-frame" />
 
-        <path d={line(side.measured, x, yPrice)} className="pair-price" />
+        {candles ? (
+          <Candles candles={candles} x={x} y={yPrice} spacing={n > 1 ? inner / (n - 1) : inner} />
+        ) : (
+          <path d={line(side.measured, x, yPrice)} className="pair-price" />
+        )}
         {side.price_pivots.length === 6 && [0, side.price_pivots[0], side.price_pivots[1], side.price_pivots[4]].map((start, k) => {
           const end = side.price_pivots[[0,1,4,5][k]]
           if (end <= start) return null

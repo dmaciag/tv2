@@ -7,6 +7,7 @@ from app import models
 from app.database import Base, StateBase, create_tables, engine, state_engine
 from app.routers import (
     arithmetic_router,
+    chart_matching_router,
     chart_state_router,
     explode_router,
     fib_router,
@@ -51,6 +52,7 @@ app.include_router(shoe_scan_router.router)
 app.include_router(shape_scan_router.router)
 app.include_router(shape_recognition_router.router)
 app.include_router(ratio_match_router.router)
+app.include_router(chart_matching_router.router)
 
 
 @app.get("/api/health")

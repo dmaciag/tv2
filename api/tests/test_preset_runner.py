@@ -16,7 +16,7 @@ from app.services.pattern_recognition_service import PatternRecognitionService
 
 REQUEST = {
     "historical": [],
-    "presets": [{"numerator": "SNDK", "denominators": ["RKLB"], "timeframe": "8H"}],
+    "presets": [{"numerators": ["SNDK"], "denominators": ["RKLB"], "timeframe": "8H"}],
     "numerators": ["TTD"],
     "denominators": ["DUOL", "GTLB"],
     "target_timeframes": ["1W"],
@@ -106,7 +106,7 @@ class PresetTests(unittest.TestCase):
         self.assertFalse(any(r["target_tf"] == 1 for r in rows))
 
     def test_empty_or_unknown_source_is_rejected(self):
-        for presets in ([], [{"numerator": "RKLB", "denominators": ["SNDK"], "timeframe": "8H"}]):
+        for presets in ([], [{"numerators": ["RKLB"], "denominators": ["RKLB"], "timeframe": "8H"}, {"numerators": ["A B"], "denominators": ["RKLB"], "timeframe": "8H"}]):
             response = self.client.post(BASE + "/run", json={**REQUEST, "presets": presets})
             self.assertEqual(response.status_code, 422)
 

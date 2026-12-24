@@ -2,9 +2,7 @@ import { DEFAULT_SIMILARITY, passesSimilarity } from './ratioMatchFilter'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AllCommunityModule,
-  colorSchemeDarkBlue,
   ModuleRegistry,
-  themeQuartz,
   type ColDef,
   type ICellRendererParams,
   type ValueFormatterParams,
@@ -17,16 +15,20 @@ import {
   type RatioMatchRow,
   type RatioMatchStep,
   type RatioMatchStock,
+  type SavedPattern,
 } from '../api/ratioMatchApi'
 import type { Theme } from '../types/theme'
 import { RatioPairModal } from './RatioPairModal'
+import { SavedPatterns, patternId } from './SavedPatterns'
+import { COMPACT_COLUMN, compactGridTheme, openFilterOnHeaderDoubleClick } from './gridCompact'
 import './ShapeRecognitionPage.css'
 import './RatioMatchPage.css'
 
 ModuleRegistry.registerModules([AllCommunityModule])
 
-const DEFAULT_COLUMN: ColDef = { sortable: true, filter: true, resizable: true }
+const DEFAULT_COLUMN: ColDef = { sortable: true, filter: true, resizable: true, ...COMPACT_COLUMN }
 const NO_ROWS: RatioMatchRow[] = []
+const CURRENT_TIMEFRAMES = ['1W', '2W', '3W', '4W', '5W', '6W', '7W', '8W']
 
 const formatDay = (seconds: number) =>
   new Date(seconds * 1000).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' })
@@ -65,32 +67,46 @@ interface PickerProps {
   onChange: (picked: Set<string>) => void
 }
 
-/** Checkboxes with a Select all, as the denominators have always been. */
-function Picker({ label, stocks, picked, disabled, onChange }: PickerProps) {
+type Tone = 'orange' | 'blue' | 'green' | 'red'
+
+interface PickerProps {
+  label: string
+  tone: Tone
+  stocks: RatioMatchStock[]
+  picked: Set<string>
+  disabled: boolean
+  onChange: (picked: Set<string>) => void
+}
+
+/** Rectangular toggle buttons with a Select all, in the colour of their group. */
+function Picker({ label, tone, stocks, picked, disabled, onChange }: PickerProps) {
   const all = stocks.length > 0 && stocks.every((s) => picked.has(s.ticker))
   return (
-    <div className="recognition-stocks" role="group" aria-label={label}>
+    <div className={`recognition-stocks ratio-group ratio-${tone}`} role="group" aria-label={label}>
       <span className="recognition-label">{label}</span>
-      <label>
-        <input
-          type="checkbox"
-          checked={all}
+      <div className="ratio-boxes">
+        <button
+          type="button"
+          className="ratio-box"
+          aria-pressed={all}
           disabled={disabled || !stocks.length}
-          onChange={() => onChange(all ? new Set() : new Set(stocks.map((s) => s.ticker)))}
-        />
-        Select all
-      </label>
-      {stocks.map((s) => (
-        <label key={s.ticker}>
-          <input
-            type="checkbox"
-            checked={picked.has(s.ticker)}
+          onClick={() => onChange(all ? new Set() : new Set(stocks.map((s) => s.ticker)))}
+        >
+          Select all
+        </button>
+        {stocks.map((s) => (
+          <button
+            key={s.ticker}
+            type="button"
+            className="ratio-box"
+            aria-pressed={picked.has(s.ticker)}
             disabled={disabled}
-            onChange={() => onChange(toggle(picked, s.ticker))}
-          />
-          {s.label}
-        </label>
-      ))}
+            onClick={() => onChange(toggle(picked, s.ticker))}
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
@@ -108,7 +124,10 @@ export function RatioMatchPage({ theme }: Props) {
   const [options, setOptions] = useState<RatioMatchOptions | null>(null)
   const [optionsError, setOptionsError] = useState<string | null>(null)
   const [usePreset, setUsePreset] = useState(false)
-  const [sizes, setSizes] = useState(new Set(['1W', '2W', '3W', '4W']))
+  const [patterns, setPatterns] = useState<SavedPattern[]>([])
+  const [chosen, setChosen] = useState<Set<string>>(new Set()) // none, to start
+  // The current side's bar sizes. They have nothing to do with the historical side's.
+  const [sizes, setSizes] = useState(new Set(CURRENT_TIMEFRAMES))
   const [historical, setHistorical] = useState<Set<string>>(new Set()) // none, to start
   const [numerators, setNumerators] = useState<Set<string>>(new Set())
   const [denominators, setDenominators] = useState<Set<string>>(new Set())
@@ -129,10 +148,14 @@ export function RatioMatchPage({ theme }: Props) {
         setDenominators(new Set(o.denominators.map((s) => s.ticker))) // all of them, to start
       })
       .catch((err: Error) => setOptionsError(err.message))
+    ratioMatchApi
+      .patterns()
+      .then(setPatterns)
+      .catch((err: Error) => setOptionsError(`Could not load the saved patterns: ${err.message}`))
     return () => abortRef.current?.abort()
   }, [])
 
-  const referenceCount = usePreset ? 1 : historical.size >= 2 ? historical.size * baskets(historical.size - 1) : 0
+  const referenceCount = usePreset ? chosen.size : historical.size >= 2 ? historical.size * baskets(historical.size - 1) : 0
   const currentCount = [...numerators].reduce(
     (sum, n) => sum + baskets(denominators.size - (denominators.has(n) ? 1 : 0)),
     0,
@@ -166,7 +189,8 @@ export function RatioMatchPage({ theme }: Props) {
         historical: usePreset ? [] : [...historical],
         numerators: [...numerators],
         denominators: [...denominators],
-        ...(usePreset ? { presets: options?.presets, target_timeframes: [...sizes] } : {}),
+        target_timeframes: CURRENT_TIMEFRAMES.filter((tf) => sizes.has(tf)),
+        ...(usePreset ? { presets: patterns.filter((p) => chosen.has(patternId(p))) } : {}),
       }, abort.signal, addSteps)
       .then(() => setRun((r) => ({ ...r, running: false })))
       .catch((err: Error) =>
@@ -180,7 +204,7 @@ export function RatioMatchPage({ theme }: Props) {
         headerName: 'Historical',
         children: [
           { field: 'reference', headerName: 'Ratio', minWidth: 190, flex: 1.6, pinned: 'left' },
-          { field: 'reference_tf', headerName: 'TF', width: 70, valueFormatter: (p: ValueFormatterParams<RatioMatchRow, number>) => p.data?.mode === 'five_swing' ? '8H' : p.data?.mode === 'six_zone' ? `${p.value}D` : p.data?.mode === 'four_phase' ? '3D' : p.data?.mode === 'daily' ? `${p.value}D` : weeks(p) },
+          { field: 'reference_tf', headerName: 'TF', width: 70, valueFormatter: (p: ValueFormatterParams<RatioMatchRow, number>) => p.data?.mode === 'five_swing' ? (p.data.reference_timeframe || '8H') : p.data?.mode === 'six_zone' ? `${p.value}D` : p.data?.mode === 'four_phase' ? '3D' : p.data?.mode === 'daily' ? `${p.value}D` : weeks(p) },
         ],
       },
       {
@@ -298,23 +322,29 @@ export function RatioMatchPage({ theme }: Props) {
     [],
   )
 
-  const gridTheme = useMemo(() => (theme === 'dark' ? themeQuartz.withPart(colorSchemeDarkBlue) : themeQuartz), [theme])
+  const gridTheme = useMemo(() => compactGridTheme(theme), [theme])
   const progress = run.total ? Math.floor((run.done / run.total) * 1000) / 10 : 0
-  const ready = (usePreset ? sizes.size > 0 && !!options?.presets?.length : historical.size >= 2) && currentCount > 0
+  const ready = (usePreset ? chosen.size > 0 : historical.size >= 2) && sizes.size > 0 && currentCount > 0
 
   return (
     <div className="shape-recognition ratio-match">
       <div className="ratio-filters">
-        <section className="ratio-historical" aria-label="Historical">
+        <section className="ratio-historical ratio-orange" aria-label="Historical">
           <span className="recognition-label">Historical</span>
-          <label>
-            <input type="checkbox" checked={usePreset} disabled={run.running || !options?.presets?.length}
-              onChange={e => setUsePreset(e.target.checked)} />
+          <button type="button" className="ratio-box" aria-pressed={usePreset}
+            disabled={run.running}
+            onClick={() => setUsePreset(!usePreset)}>
             Use preset patterns
-          </label>
-          {usePreset ? options?.presets.map(ref => (
-            <strong key={ref.numerator}>{ref.numerator}/{ref.denominators.join(' × ')} · {ref.timeframe}</strong>
-          )) : <>
+          </button>
+          {usePreset ? (
+            <SavedPatterns
+              patterns={patterns}
+              chosen={chosen}
+              disabled={run.running}
+              onPatterns={setPatterns}
+              onChosen={setChosen}
+            />
+          ) : <>
           <div className="ratio-boxes">
             {options?.historical.map((s) => (
               <button
@@ -337,9 +367,10 @@ export function RatioMatchPage({ theme }: Props) {
           </>}
         </section>
         <section className="ratio-current" aria-label="Current">
-          {usePreset && <Picker label="Current pattern" stocks={['1W', '2W', '3W', '4W'].map(ticker => ({ticker, label: ticker}))}
-            picked={sizes} disabled={run.running} onChange={setSizes} />}
+          <Picker tone="blue" label="Current timeframes" stocks={CURRENT_TIMEFRAMES.map((ticker) => ({ ticker, label: ticker }))}
+            picked={sizes} disabled={run.running} onChange={setSizes} />
           <Picker
+            tone="green"
             label="Numerators"
             stocks={options?.numerators ?? []}
             picked={numerators}
@@ -347,6 +378,7 @@ export function RatioMatchPage({ theme }: Props) {
             onChange={setNumerators}
           />
           <Picker
+            tone="red"
             label="Denominators"
             stocks={options?.denominators ?? []}
             picked={denominators}
@@ -384,7 +416,7 @@ export function RatioMatchPage({ theme }: Props) {
           />
         </label>
         <span className="recognition-for">
-          Search: {referenceCount} historical × {currentCount.toLocaleString()} current ratios · {usePreset ? '8H vs ' + [...sizes].join(', ') : '1–4D and 1–8W references vs 1–8W, 2–3D vs 1–8W six-zone, 3D vs 1–8W four-phase and 8H vs 1W five-swing'}
+          Search: {referenceCount} historical × {currentCount.toLocaleString()} current ratios · {usePreset ? 'saved patterns' : 'weekly, 1–4D, 2–3D six-zone, 3D four-phase and 8H five-swing references'} vs current {CURRENT_TIMEFRAMES.filter((tf) => sizes.has(tf)).join(', ') || 'none'}
         </span>
         {run.total > 0 && (
           <span>
@@ -443,9 +475,10 @@ export function RatioMatchPage({ theme }: Props) {
           doesExternalFilterPass={({ data }) => passesSimilarity(data?.similarity_pct, cutoff.current)}
           onModelUpdated={({ api }) => setVisible(api.getDisplayedRowCount())}
           theme={gridTheme}
+          onGridReady={openFilterOnHeaderDoubleClick}
           rowData={NO_ROWS}
           columnDefs={columnDefs}
-          getRowId={(p) => `${p.data.mode}|${p.data.target}|${p.data.reference}|${p.data.target_tf}|${p.data.reference_tf}`}
+          getRowId={(p) => `${p.data.mode}|${p.data.target}|${p.data.reference}|${p.data.target_tf}|${p.data.reference_tf}|${p.data.reference_timeframe}`}
           defaultColDef={DEFAULT_COLUMN}
           onRowDoubleClicked={(e) => e.data && setOpen(e.data)}
           overlayNoRowsTemplate="No matching formations to display."

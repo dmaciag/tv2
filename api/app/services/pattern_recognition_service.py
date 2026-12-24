@@ -23,10 +23,10 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from app.schemas.ratio_match import PairChart, PairSide, RatioMatchError, RatioMatchProgress, RatioMatchRow
+from app.schemas.ratio_match import PairChart, PairSide, RatioMatchError, RatioMatchProgress, RatioMatchRow, RatioPreset
 from app.services.market_direction_service import BEAR, NAMES, direction, turn
 from app.services.ratio_math_service import corr, grid, macd, peaks, ratio_name, ratio_series, rmse, weekly_closes
-from app.services import four_phase, session_match, hierarchical_shape_service as zones
+from app.services import four_phase, preset_reference, session_match, hierarchical_shape_service as zones
 from app.tickers import resolve_ticker
 
 from app.services.time_selection_service import ALIGNMENTS, WEEKS, Side, bars, current, historical
@@ -219,12 +219,22 @@ class Grid:
     width_pass: np.ndarray
     scatter_pass: np.ndarray
 
-    def best(self) -> tuple[int, int] | None:
-        """Prefer a strict pass, then the lowest error among width-compatible diagnostics."""
-        if not np.isfinite(self.mean).any():
+    def best(self, rows: np.ndarray | None = None, cols: np.ndarray | None = None) -> tuple[int, int] | None:
+        """Prefer a strict pass, then the lowest error among width-compatible diagnostics.
+
+        rows and cols, if given, say which target and reference bar sizes may win: the current side's picked
+        timeframes, and a saved pattern's own.
+        """
+        allowed = np.ones(self.mean.shape, bool)
+        if rows is not None:
+            allowed &= rows[:, None]
+        if cols is not None:
+            allowed &= cols[None, :]
+        mean = np.where(allowed, self.mean, np.nan)
+        if not np.isfinite(mean).any():
             return None
-        passed = self.passes()
-        ranked = np.where(passed, self.mean, np.nan) if passed.any() else self.mean
+        passed = self.passes() & allowed
+        ranked = np.where(passed, mean, np.nan) if passed.any() else mean
         flat = int(np.nanargmin(ranked))
         return divmod(flat, self.mean.shape[1])
 
@@ -269,6 +279,7 @@ class Reference:
     weeks: int
     measured: dict[bool, Measured]  # by end_aligned
     daily: bool = False
+    columns: tuple[int, ...] | None = None  # a saved pattern's own bar size: the only reference size it may use
 
 
 @dataclass
@@ -288,20 +299,27 @@ def _ratios(numerators: list[str], pool: list[str]) -> list[tuple[str, tuple[str
     return list(dict.fromkeys(out))
 
 
+def pair_references(weekly: dict, top: str, bottom: tuple[str, ...], rejected: list[str]) -> list[Reference]:
+    """One ratio, in each direction it formed and then reversed."""
+    found = []
+    weeks, r = ratio_series(weekly, top, bottom)
+    name = ratio_name(top, bottom)
+    for q in (BEAR, -BEAR):
+        t, reason = turn(r, q) if len(r) else (None, "no common weeks")
+        if t is None:
+            rejected.append(f"{name} as {NAMES[q]}: {reason}")
+            continue
+        side = historical(name, weeks, r, q, t)
+        measured = {a: measure(side, a) for a in ALIGNMENTS}
+        found.append(Reference(name, top, bottom, q, int(weeks[t.pivot]), t.multiple, t.pivot + 1, measured))
+    return found
+
+
 def references(weekly: dict, historical_tickers: list[str]) -> tuple[list[Reference], list[str]]:
     """Every orientation of the picked tickers that formed a direction and reversed it, for each direction."""
     found, rejected = [], []
     for top, bottom in _ratios(historical_tickers, historical_tickers):
-        weeks, r = ratio_series(weekly, top, bottom)
-        name = ratio_name(top, bottom)
-        for q in (BEAR, -BEAR):
-            t, reason = turn(r, q) if len(r) else (None, "no common weeks")
-            if t is None:
-                rejected.append(f"{name} as {NAMES[q]}: {reason}")
-                continue
-            side = historical(name, weeks, r, q, t)
-            measured = {a: measure(side, a) for a in ALIGNMENTS}
-            found.append(Reference(name, top, bottom, q, int(weeks[t.pivot]), t.multiple, t.pivot + 1, measured))
+        found += pair_references(weekly, top, bottom, rejected)
     return found, rejected
 
 
@@ -320,20 +338,67 @@ def session_ratio(daily, top, bottom):
 def daily_references(daily, tickers):
     """Recompute each size from session closes, including the historical turn."""
     for top, bottom in _ratios(tickers, tickers):
-        dates, p = session_ratio(daily, top, bottom)
-        for q in (BEAR, -BEAR):
-            pivot, _ = turn(p, q)
-            if pivot is None:
-                continue
-            name = ratio_name(top, bottom)
-            side = historical(name, dates, p, q, pivot)
-            measured = measure(side, True, DAILY_SIZES)
-            if measured.crossover.any():
-                yield Reference(name, top, bottom, q, int(dates[pivot.pivot]), pivot.multiple,
-                                int((dates[pivot.pivot]-dates[0])//604800)+1, {True: measured}, daily=True)
+        yield from pair_daily_references(daily, top, bottom)
 
 
-def match_target(weekly: dict, top: str, bottom: tuple[str, ...], refs: list[Reference]) -> TargetResult:
+def pair_daily_references(daily, top, bottom):
+    """One ratio's daily references, each size recomputed from session closes."""
+    dates, p = session_ratio(daily, top, bottom)
+    for q in (BEAR, -BEAR):
+        pivot, _ = turn(p, q)
+        if pivot is None:
+            continue
+        name = ratio_name(top, bottom)
+        side = historical(name, dates, p, q, pivot)
+        measured = measure(side, True, DAILY_SIZES)
+        if measured.crossover.any():
+            yield Reference(name, top, bottom, q, int(dates[pivot.pivot]), pivot.multiple,
+                            int((dates[pivot.pivot]-dates[0])//604800)+1, {True: measured}, daily=True)
+
+
+def _daily_ratio(daily, numerators, denominators):
+    """Session closes of the ratio, as (days, values): a geometric mean on each side."""
+    legs = [daily.get(t) for t in (*numerators, *denominators)]
+    if not all(legs):
+        return None
+    days = np.array(sorted(set.intersection(*(set(d) for d in legs))), dtype=np.int64)
+    if not len(days):
+        return None
+    log = lambda names: np.mean([np.log([daily[t][d] for d in days.tolist()]) for t in names], axis=0)  # noqa: E731
+    return days, np.exp(log(numerators) - log(denominators))
+
+
+def candles(side: PairSide, sessions) -> list[list[float]]:
+    """[open, high, low, close] of each bar, of the series drawn: 1/R when the side is mirrored.
+
+    Open is the bar before's close. High and low are of the session closes inside the bar, where the bars are longer
+    than a session; otherwise a bar is only its body.
+    """
+    times = np.asarray(side.times, dtype=np.int64)
+    closes = np.asarray(side.closes, dtype=float)
+    if not len(times):
+        return []
+    opens = np.r_[closes[0], closes[:-1]]
+    highs, lows = np.maximum(opens, closes), np.minimum(opens, closes)
+    width = float(np.median(np.diff(times))) if len(times) > 1 else 0.0
+    if sessions is not None and width > 1.5 * 86400:
+        days, values = sessions
+        ends = np.r_[times[1:], times[-1] + int(width)]
+        first = np.searchsorted(days, times)
+        last = np.searchsorted(days, ends)
+        for k, (a, b) in enumerate(zip(first.tolist(), last.tolist())):
+            if b > a:
+                highs[k] = max(highs[k], values[a:b].max())
+                lows[k] = min(lows[k], values[a:b].min())
+        if len(days) and first[0] < last[0]:
+            opens[0] = values[first[0]]
+            highs[0], lows[0] = max(highs[0], opens[0]), min(lows[0], opens[0])
+    if side.mirrored:
+        opens, highs, lows, closes = 1 / opens, 1 / lows, 1 / highs, 1 / closes
+    return np.c_[opens, highs, lows, closes].tolist()
+
+
+def match_target(weekly: dict, top: str, bottom: tuple[str, ...], refs: list[Reference], sizes=WEEKS) -> TargetResult:
     name = ratio_name(top, bottom)
     result = TargetResult(name)
     weeks, r = ratio_series(weekly, top, bottom)
@@ -350,15 +415,17 @@ def match_target(weekly: dict, top: str, bottom: tuple[str, ...], refs: list[Ref
         return result
     side = current(name, weeks, r, d.q)
     measured = {a: measure(side, a) for a in ALIGNMENTS}
+    rows = np.isin(WEEKS, sizes)
     scored = []
     for ref in ours:
+        cols = None if ref.columns is None else np.isin(DAILY_SIZES if ref.daily else WEEKS, ref.columns)
         # Hold the right edge fixed while evaluating all coarser daily references.
         forward = compare(measured[ref.daily], ref.measured[ref.daily])
-        best = forward.best()
+        best = forward.best(rows, cols)
         if best is None:
             continue
         backward = forward if ref.daily else compare(measured[True], ref.measured[True])
-        back = None if ref.daily else backward.best()
+        back = None if ref.daily else backward.best(rows, cols)
         a, b = best
         passes = forward.passes()
         scored.append(
@@ -378,6 +445,7 @@ def match_target(weekly: dict, top: str, bottom: tuple[str, ...], refs: list[Ref
                 end_mean_error=float(backward.mean[back]) if back else None,
                 winner_changes=back is not None and back != best,
                 pivot=ref.pivot_week, reversal=ref.multiple,
+                reference_timeframe=f"{DAILY_SIZES[b]}D" if ref.daily else f"{WEEKS[b]}W",
                 target_lead=float(measured[ref.daily].lead[a]), reference_lead=float(ref.measured[ref.daily].lead[b]),
             )
         )  # fmt: skip
@@ -395,10 +463,12 @@ _refs: list[Reference]
 
 _sessions: list[session_match.SessionReference]
 _end: int
+_sizes: tuple = WEEKS
 
 
-def start_worker(weekly, refs, sessions, end, phases, six=()):
-    global _six, _phases
+def start_worker(weekly, refs, sessions, end, phases, six=(), sizes=WEEKS):
+    global _six, _phases, _sizes
+    _sizes = tuple(sizes)
     _six = six
     _phases = phases
     global _weekly, _refs, _sessions, _end
@@ -408,15 +478,15 @@ def start_worker(weekly, refs, sessions, end, phases, six=()):
 def match_batch(batch: list[tuple[str, tuple[str, ...]]]) -> list[TargetResult]:
     results = []
     for top, bottom in batch:
-        result = match_target(_weekly, top, bottom, _refs)
-        extra = [row for row, _, _ in session_match.candidates(_weekly, top, bottom, _sessions, _end)]
+        result = match_target(_weekly, top, bottom, _refs, _sizes)
+        extra = [row for size in _sizes for row, _, _ in session_match.candidates(_weekly, top, bottom, _sessions, _end, size)]
         if extra:
             result.rows.extend(sorted(extra, key=lambda x: x.rejection_error)[:KEEP])
             result.skipped = ""
-        for row, _, _ in four_phase.candidates(_weekly, top, bottom, _phases, _end, min_score=0):
+        for row, _, _ in four_phase.candidates(_weekly, top, bottom, _phases, _end, _sizes, min_score=0):
             result.rows.append(row)
             result.skipped = ""
-        for row, _, _ in zones.candidates(_weekly, top, bottom, _six, _end):
+        for row, _, _ in zones.candidates(_weekly, top, bottom, _six, _end, _sizes):
             result.rows.append(row)
             result.skipped = ""
         results.append(result)
@@ -447,11 +517,15 @@ class PatternRecognitionService:
                         if day + 21 * 3600 <= now and np.isfinite(c) and c > 0}
         return weekly, daily, errors
 
-    def run(self, historical_tickers: list[str], numerators: list[str], denominators: list[str]) -> Iterator[RatioMatchProgress]:
+    def run(
+        self, historical_tickers: list[str], numerators: list[str], denominators: list[str], timeframes=None,
+    ) -> Iterator[RatioMatchProgress]:  # fmt: skip
+        """timeframes: the current side's bar sizes, such as ["1W", "3W"]; all eight when not given."""
         def clean(items):
             return list(dict.fromkeys(resolve_ticker(t) for t in items if t.strip()))
 
         now = time.time()
+        sizes = sorted({int(tf[:-1]) for tf in timeframes}) if timeframes else list(WEEKS)
         historical_tickers, numerators, denominators = clean(historical_tickers), clean(numerators), clean(denominators)
         tickers = list(dict.fromkeys([*historical_tickers, *numerators, *denominators]))
         targets = _ratios(numerators, denominators)
@@ -494,7 +568,7 @@ class PatternRecognitionService:
             return
         pool = ProcessPoolExecutor(
             min(self.workers, len(batches)), mp_context=get_context("spawn"), initializer=start_worker,
-            initargs=(weekly, refs, sessions, session_match.last_week(now), phases, six),
+            initargs=(weekly, refs, sessions, session_match.last_week(now), phases, six, sizes),
         )
         skipped = 0
         try:
@@ -505,49 +579,123 @@ class PatternRecognitionService:
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
 
-    def run_preset(self, numerators, denominators, timeframes):
-        """Use only the saved historical bars. Evaluate each selected size independently."""
+    def _pattern_references(self, presets, now):
+        """Every formation each saved pattern has at its own bar size, as the historical tickers' run finds them.
+
+        Weekly and daily reversals, six-zone, four-phase and five-swing. Two numerators: five-swing only.
+        """
+        weekly_refs, sessions, phases, six, notes = [], [], [], [], []
+        for preset in presets:
+            label = f"{preset_reference.name(preset.numerators, preset.denominators)} {preset.timeframe}"
+            count, unit = preset_reference.parse(preset.timeframe)
+            found = 0
+            try:
+                sessions.append(preset_reference.reference(self.symbols, preset, now))
+                found += 1
+            except ValueError as error:
+                why = [str(error)]
+            else:
+                why = []
+            if len(preset.numerators) == 1 and unit != "H":
+                top = resolve_ticker(preset.numerators[0].upper())
+                bottom = tuple(resolve_ticker(t.upper()) for t in preset.denominators)
+                weekly, daily, errors = self._load([top, *bottom], now)
+                if errors:
+                    why += [e.message for e in errors]
+                elif unit == "W":
+                    for ref in pair_references(weekly, top, bottom, why):
+                        ref.columns = (count,)
+                        weekly_refs.append(ref)
+                        found += 1
+                else:
+                    if count in DAILY_SIZES:
+                        for ref in pair_daily_references(daily, top, bottom):
+                            ref.columns = (count,)
+                            weekly_refs.append(ref)
+                            found += 1
+                    for ref in zones.references(daily, top, bottom) or ():
+                        if ref[2].days == count:
+                            six.append(ref)
+                            found += 1
+                    if count == four_phase.DAYS and (ref := four_phase.reference(daily, top, bottom)) is not None:
+                        phases.append(ref)
+                        found += 1
+            if not found:
+                notes.append(RatioMatchError(name=label, message="; ".join(why) or "No formation at this bar size"))
+        return weekly_refs, sessions, phases, six, notes
+
+    def run_preset(self, presets, numerators, denominators, timeframes):
+        """Find each saved pattern's formations again in its own bars, then look for them in the current ratios.
+
+        Each pattern is computed once, from Yahoo or the cache, however many current ratios use it.
+        """
+        # One pattern per pair and timeframe, whatever order its tickers were typed in.
+        presets = list({
+            (tuple(sorted(p.numerators)), tuple(sorted(p.denominators)), p.timeframe): p for p in reversed(presets)
+        }.values())[::-1]
         tops = list(dict.fromkeys(resolve_ticker(t) for t in numerators if t.strip()))
         pool = list(dict.fromkeys(resolve_ticker(t) for t in denominators if t.strip()))
-        sizes = list(dict.fromkeys(int(tf[:-1]) for tf in timeframes))
+        sizes = sorted({int(tf[:-1]) for tf in timeframes or ["1W"]})
         targets = _ratios(tops, pool)
         now = time.time()
-        total = 1 + len(targets)
+        total = 2 + len(targets)
         yield RatioMatchProgress(done=0, total=total)
+        refs, sessions, phases, six, notes = self._pattern_references(presets, now)
+        count = len(refs) + len(sessions) + len(phases) + len(six)
+        yield RatioMatchProgress(done=1, total=total, references=count, errors=notes)
         weekly, _, errors = self._load(list(dict.fromkeys(tops + pool)), now)
-        ref = session_match.saved_reference()
-        yield RatioMatchProgress(done=1, total=total, references=1, errors=errors)
-        skipped = 0
-        for step, (top, bottom) in enumerate(targets, 2):
-            rows, diagnostics = [], []
-            for size in sizes:
-                notes = []
-                hits = session_match.candidates(
-                    weekly, top, bottom, [ref], session_match.last_week(now), size, notes
-                )
-                rows.extend(row for row, _, _ in hits)
-                if len(targets) <= 20:
-                    diagnostics.extend(RatioMatchError(
-                        name=f"{ratio_name(top,bottom)} {size}W", message=reason
-                    ) for reason in notes)
-            skipped += int(not rows)
-            yield RatioMatchProgress(done=step, total=total, rows=rows, skipped=skipped, errors=diagnostics)
+        targets = [(top, bottom) for top, bottom in targets if top in weekly and all(b in weekly for b in bottom)]
+        total = 2 + len(targets)
+        yield RatioMatchProgress(done=2, total=total, references=count, errors=errors)
+        if not count or not targets:
+            yield RatioMatchProgress(done=total, total=total)
+            return
+        start_worker(weekly, refs, sessions, session_match.last_week(now), phases, six, sizes)
+        done, skipped = 2, 0
+        for batch in (targets[i : i + BATCH] for i in range(0, len(targets), BATCH)):
+            results = match_batch(batch)
+            done += len(results)
+            skipped += sum(1 for r in results if not r.rows)
+            diagnostics = [RatioMatchError(name=r.name, message=r.skipped) for r in results if not r.rows and r.skipped]
+            yield RatioMatchProgress(
+                done=done, total=total, rows=[row for r in results for row in r.rows], skipped=skipped,
+                errors=diagnostics if len(targets) <= 20 else [],
+            )
 
     def pair(
         self, target: tuple[str, tuple[str, ...]], reference: tuple[str, tuple[str, ...]],
         target_tf: int, reference_tf: int, end_aligned: bool = False, mode: str = "weekly", preset: bool = False,
+        reference_timeframe: str | None = None,
     ) -> PairChart:  # fmt: skip
-        """Both sides of one row, for the charts: bars, MACD, signal and events."""
+        """Both sides of one row, for the charts: candles, MACD, signal and events."""
+        chart = self._pair(target, reference, target_tf, reference_tf, end_aligned, mode, preset, reference_timeframe)
+        now = time.time()
+        for side, (top, bottom) in ((chart.current, target), (chart.historical, reference)):
+            numerators = top.split("*")
+            _, daily, errors = self._load(list(dict.fromkeys([*numerators, *bottom])), now)
+            side.candles = candles(side, None if errors else _daily_ratio(daily, numerators, bottom))
+        return chart
+
+    def _pair(
+        self, target: tuple[str, tuple[str, ...]], reference: tuple[str, tuple[str, ...]],
+        target_tf: int, reference_tf: int, end_aligned: bool = False, mode: str = "weekly", preset: bool = False,
+        reference_timeframe: str | None = None,
+    ) -> PairChart:  # fmt: skip
         now = time.time()
         if preset:
-            if mode != "five_swing" or reference != ("SNDK", ("RKLB",)) or reference_tf != 8 or target_tf not in range(1,5):
+            if mode != "five_swing" or target_tf not in WEEKS or not reference_timeframe:
                 raise ValueError("Unsupported preset or timeframe")
+            ref = preset_reference.reference(
+                self.symbols,
+                RatioPreset(
+                    numerators=reference[0].split("*"), denominators=list(reference[1]), timeframe=reference_timeframe
+                ),
+                now,
+            )
             weekly, _, errors = self._load([target[0], *target[1]], now)
             if errors:
                 raise ValueError("; ".join(e.message for e in errors))
-            for hit in session_match.candidates(
-                weekly, *target, [session_match.saved_reference()], session_match.last_week(now), target_tf
-            ):
+            for hit in session_match.candidates(weekly, *target, [ref], session_match.last_week(now), target_tf):
                 return session_match.chart(*hit)
             raise ValueError("No current preset match. Refresh the scan.")
         weekly, daily, errors = self._load(list(dict.fromkeys([target[0], *target[1], reference[0], *reference[1]])), now)

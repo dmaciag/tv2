@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AllCommunityModule,
-  colorSchemeDarkBlue,
   ModuleRegistry,
-  themeQuartz,
   type ColDef,
   type ICellRendererParams,
   type IRowNode,
@@ -21,6 +19,7 @@ import { CHART_OPTIONS } from '../types/shoeTimeframes'
 import type { Theme } from '../types/theme'
 import { Modal } from './Modal'
 import { RecognitionChartModal } from './RecognitionChartModal'
+import { COMPACT_COLUMN, compactGridTheme, openFilterOnHeaderDoubleClick } from './gridCompact'
 import './ShapeRecognitionPage.css'
 
 ModuleRegistry.registerModules([AllCommunityModule])
@@ -69,7 +68,7 @@ const SHAPES: Shape[] = [...new Set(Object.keys(IMAGES).map(folderOf))].sort().m
 
 const TIMEFRAME_LABELS = Object.fromEntries(CHART_OPTIONS.map((o) => [o.value, o.label]))
 const DEFAULT_TIMEFRAMES = ['1d', '2d', '3d', '1wk', '2wk', '3wk']
-const DEFAULT_COLUMN: ColDef = { sortable: true, filter: true, resizable: true }
+const DEFAULT_COLUMN: ColDef = { sortable: true, filter: true, resizable: true, ...COMPACT_COLUMN }
 const NO_ROWS: RecognitionRow[] = []
 const NO_CHILDREN = { price: [], macd: [] }
 const MAX_NUMERATORS = 2
@@ -284,7 +283,7 @@ export function ShapeRecognitionPage({ theme }: Props) {
     [],
   )
 
-  const gridTheme = useMemo(() => (theme === 'dark' ? themeQuartz.withPart(colorSchemeDarkBlue) : themeQuartz), [theme])
+  const gridTheme = useMemo(() => compactGridTheme(theme), [theme])
   // Rounded down, so it says 100 only once everything is done.
   const progress = run.total ? Math.floor((run.done / run.total) * 1000) / 10 : 0
   const openChildren = options?.shapes.find((s) => s.id === open?.shape)?.children ?? NO_CHILDREN
@@ -525,6 +524,7 @@ export function ShapeRecognitionPage({ theme }: Props) {
         <AgGridReact<RecognitionRow>
           ref={gridRef}
           theme={gridTheme}
+          onGridReady={openFilterOnHeaderDoubleClick}
           rowData={NO_ROWS}
           columnDefs={columnDefs}
           getRowId={(p) => `${p.data.ratio}:${p.data.timeframe}`}

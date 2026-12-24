@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { chartMatchingApi, type MatchChart, type MatchResult } from './api/chartMatchingApi'
 import type { ChartRef } from './api/chartStateApi'
 import { fibApi, type FibLevel } from './api/fibApi'
 import { savedViewApi, type SavedView, type SavedViewInput } from './api/savedViewApi'
@@ -27,6 +28,7 @@ const PANELS = [
 ]
 
 const DEFAULT_CHART_COUNT = 2
+const MATCHING_KEY = 'tv2.matching'
 
 function App() {
   const [page, setPage] = useState<PageId>('charts')
@@ -65,6 +67,55 @@ function App() {
       .catch(() => {})
   }, [])
   const shownPanels = useMemo(() => PANELS.slice(0, chartCount), [chartCount])
+
+  // Matching: on unless turned off. Each chart sends its bars and lines; the shapes they share come back as boxes.
+  const [matching, setMatching] = useState(() => localStorage.getItem(MATCHING_KEY) !== 'off')
+  const toggleMatching = () => {
+    setMatching((on) => {
+      localStorage.setItem(MATCHING_KEY, on ? 'off' : 'on')
+      return !on
+    })
+  }
+  const [matchSeries, setMatchSeries] = useState<Record<string, MatchChart>>({})
+  const reportMatchSeries = useCallback((panelId: string, chart: MatchChart | null) => {
+    setMatchSeries((prev) => {
+      if (chart === null) {
+        if (!(panelId in prev)) return prev
+        const { [panelId]: _, ...rest } = prev
+        return rest
+      }
+      return { ...prev, [panelId]: chart }
+    })
+  }, [])
+  const [matchResult, setMatchResult] = useState<MatchResult | null>(null)
+  const [matchError, setMatchError] = useState<string | null>(null)
+  const matchCharts = useMemo(
+    () => shownPanels.flatMap((p) => matchSeries[p.id] ?? []),
+    [shownPanels, matchSeries],
+  )
+  useEffect(() => {
+    if (!matching || matchCharts.length < 2) {
+      setMatchResult(null)
+      setMatchError(null)
+      return
+    }
+    const abort = new AbortController()
+    const timer = window.setTimeout(() => {
+      chartMatchingApi
+        .match(matchCharts, abort.signal)
+        .then((result) => {
+          setMatchResult(result)
+          setMatchError(null)
+        })
+        .catch((err: Error) => {
+          if (err.name !== 'AbortError') setMatchError(err.message)
+        })
+    }, 300)
+    return () => {
+      window.clearTimeout(timer)
+      abort.abort()
+    }
+  }, [matching, matchCharts])
 
   const changeLayout = useCallback((count: number) => {
     setChartCount(count)
@@ -138,6 +189,15 @@ function App() {
         <div className={`page ${page === 'charts' ? '' : 'hidden'}`}>
           <div className="workspace">
             <div className="layout-bar">
+              <button
+                type="button"
+                className="matching-toggle"
+                aria-pressed={matching}
+                onClick={toggleMatching}
+                title="Find the shapes the open charts share on price, MACD, ADX and +DI − −DI, and box them in one color per shape"
+              >
+                Matching
+              </button>
               <button type="button" className="saved-views-toggle" onClick={() => setShowViews(true)}>
                 Show saved views
               </button>
@@ -155,6 +215,25 @@ function App() {
                 </select>
               </label>
             </div>
+            {matching && (
+              <div className="matching-strip" aria-live="polite">
+                {matchError ? (
+                  <span className="matching-error">Matching: {matchError}</span>
+                ) : matchCharts.length < 2 ? (
+                  <span>Matching: open at least two charts to compare their shapes.</span>
+                ) : !matchResult ? (
+                  <span>Matching: comparing the charts…</span>
+                ) : matchResult.groups.length === 0 ? (
+                  <span>Matching: no shape is shared by two or more charts in the bars on screen.</span>
+                ) : (
+                  matchResult.groups.map((g) => (
+                    <p key={g.letter} style={{ borderLeftColor: g.color }}>
+                      <strong style={{ color: g.color }}>{g.letter}</strong> {g.explanation}
+                    </p>
+                  ))
+                )}
+              </div>
+            )}
             <div className={`chart-grid charts-${chartCount}`}>
               {shownPanels.map((panel) => (
                 <ChartPanel
@@ -173,6 +252,9 @@ function App() {
                   onConfigurePatterns={openPatternConfig}
                   theme={theme}
                   onToggleTheme={toggleTheme}
+                  matching={matching}
+                  onMatchSeries={reportMatchSeries}
+                  matchBoxes={matching ? (matchResult?.charts[panel.id] ?? null) : null}
                 />
               ))}
             </div>

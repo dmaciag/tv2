@@ -23,7 +23,8 @@ export type Timeframe = (typeof TIMEFRAMES)[number]['value']
 
 /**
  * Timeframes calculated in the browser: `size` bars of `base` merged into one. `column` is the real timeframe
- * the button sits above, and `row` how far above it (6H is built from 1H bars but sits above 4H).
+ * the button sits above, and `row` how far above it (6H is built from 1H bars but sits above 4H). `next` puts it
+ * in a column of its own just after that one, with `row` counted from the bottom row (0).
  */
 export const SYNTHETIC_TIMEFRAMES = [
   { label: '2H', value: '2h', base: '1h', size: 2, column: '1h', row: 1 },
@@ -34,6 +35,9 @@ export const SYNTHETIC_TIMEFRAMES = [
   { label: '3D', value: '3d', base: '1d', size: 3, column: '1d', row: 2 },
   { label: '2W', value: '2wk', base: '1wk', size: 2, column: '1wk', row: 1 },
   { label: '3W', value: '3wk', base: '1wk', size: 3, column: '1wk', row: 2 },
+  { label: '4W', value: '4wk', base: '1wk', size: 4, column: '1wk', row: 0, next: true },
+  { label: '5W', value: '5wk', base: '1wk', size: 5, column: '1wk', row: 1, next: true },
+  { label: '6W', value: '6wk', base: '1wk', size: 6, column: '1wk', row: 2, next: true },
   { label: '2M', value: '2mo', base: '1mo', size: 2, column: '1mo', row: 1 },
   { label: '6M', value: '6mo', base: '3mo', size: 2, column: '3mo', row: 1 },
 ] as const satisfies readonly {
@@ -42,7 +46,8 @@ export const SYNTHETIC_TIMEFRAMES = [
   base: Timeframe
   size: number
   column: Timeframe
-  row: 1 | 2
+  row: 0 | 1 | 2
+  next?: boolean
 }[]
 
 export type SyntheticTimeframe = (typeof SYNTHETIC_TIMEFRAMES)[number]['value']

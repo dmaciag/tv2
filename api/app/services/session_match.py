@@ -129,6 +129,9 @@ class SessionReference:
     bottom: tuple[str, ...]
     shape: Shape
     multiple: float | None
+    name: str | None = None  # a saved pattern's own name, when it is not one ticker over a basket
+    timeframe: str = "8H"
+    tf: int = 8
 
 
 def reference(daily, top, bottom):
@@ -229,7 +232,7 @@ def candidates(weekly, top, bottom, refs, required_end, size=1, notes=None):
                 target=ratio_name(top, bottom),
                 target_numerator=top,
                 target_denominators=list(bottom),
-                reference=ratio_name(ref.top, ref.bottom),
+                reference=ref.name or ratio_name(ref.top, ref.bottom),
                 reference_numerator=ref.top,
                 reference_denominators=list(ref.bottom),
                 direction="BEAR",
@@ -238,7 +241,8 @@ def candidates(weekly, top, bottom, refs, required_end, size=1, notes=None):
                 reference_weeks=int((h.dates[-1] - h.dates[0]) // 604800 + 1),
                 target_tf=size,
                 preset=ref.multiple is None,
-                reference_tf=8,
+                reference_tf=ref.tf,
+                reference_timeframe=ref.timeframe,
                 mean_error=np.mean(parts),
                 price_error=parts[0],
                 macd_error=parts[1],
@@ -285,7 +289,7 @@ def chart(row, current, history):
 
     return PairChart(
         current=panel(current, row.target, f"{row.target_tf}W"),
-        historical=panel(history, row.reference, "8H"),
+        historical=panel(history, row.reference, row.reference_timeframe or "8H"),
         pivot=row.pivot,
         direction="BEAR",
     )

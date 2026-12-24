@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AllCommunityModule,
-  colorSchemeDarkBlue,
   ModuleRegistry,
-  themeQuartz,
   type ColDef,
   type ICellRendererParams,
   type IRowNode,
@@ -23,6 +21,7 @@ import { tickersIn } from '../types/shoeSearch'
 import type { Theme } from '../types/theme'
 import { Modal } from './Modal'
 import { ShapeChartModal } from './ShapeChartModal'
+import { COMPACT_COLUMN, compactGridTheme, openFilterOnHeaderDoubleClick } from './gridCompact'
 import './ShapesPage.css'
 
 ModuleRegistry.registerModules([AllCommunityModule])
@@ -34,6 +33,7 @@ const DEFAULT_COLUMN: ColDef = {
   filter: true,
   resizable: true,
   wrapHeaderText: true,
+  ...COMPACT_COLUMN,
   autoHeaderHeight: true,
 }
 const LEAST = [
@@ -225,7 +225,7 @@ export function ShapesPage({ theme }: Props) {
   const passes = useCallback((node: IRowNode<ShapeRow>) => !matches || !node.data || matches(node.data), [matches])
   useEffect(() => gridRef.current?.api?.onFilterChanged(), [matches])
 
-  const gridTheme = useMemo(() => (theme === 'dark' ? themeQuartz.withPart(colorSchemeDarkBlue) : themeQuartz), [theme])
+  const gridTheme = useMemo(() => compactGridTheme(theme), [theme])
 
   function show(rows: ShapeRow[]) {
     rowsRef.current = rows
@@ -456,6 +456,7 @@ export function ShapesPage({ theme }: Props) {
         <AgGridReact<ShapeRow>
           ref={gridRef}
           theme={gridTheme}
+          onGridReady={openFilterOnHeaderDoubleClick}
           rowData={NO_ROWS}
           columnDefs={COLUMNS}
           defaultColDef={DEFAULT_COLUMN}

@@ -25,14 +25,25 @@
   gap: 8px;
 }
 
-/* Rectangles with the ticker in the middle: an outline when off, filled when picked. */
+/* Rectangles with the ticker in the middle. Each group has a colour: an outline and text in it when off, filled with
+   it, and the text inverted, when picked. */
+.ratio-orange { --tone: #f57c00; }
+.ratio-blue { --tone: #2962ff; }
+.ratio-green { --tone: #26a69a; }
+.ratio-red { --tone: #ef5350; }
+
+.ratio-historical .recognition-label,
+.ratio-group .recognition-label {
+  color: var(--tone);
+}
+
 .ratio-box {
   min-width: 72px;
-  padding: 6px 12px;
-  border: 1px solid #fff;
+  padding: 4px 10px;
+  border: 1px solid var(--tone);
   border-radius: 4px;
   background: transparent;
-  color: var(--text-h);
+  color: var(--tone);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -40,19 +51,13 @@
   cursor: pointer;
 }
 
-/* White would not show on a white page. */
-:root:not([data-theme='dark']) .ratio-box {
-  border-color: var(--text-h);
-}
-
 .ratio-box[aria-pressed='true'] {
-  background: #fff;
-  color: #111;
+  background: var(--tone);
+  color: #fff;
 }
 
-:root:not([data-theme='dark']) .ratio-box[aria-pressed='true'] {
-  background: var(--text-h);
-  color: var(--bg);
+.ratio-historical {
+  --tone: #f57c00;
 }
 
 .ratio-box:disabled {
@@ -67,4 +72,159 @@
 
 .ratio-current .recognition-stocks .recognition-label {
   min-width: 110px;
+}
+
+/* Saved historical patterns: orange outlines and text on a transparent background. */
+.saved-patterns {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+}
+
+.pattern-add {
+  display: flex;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pattern-tags {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 2px 4px;
+  border: 1px solid var(--tone);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--tone);
+}
+
+.pattern-tags[data-invalid] {
+  border-style: dashed;
+}
+
+.pattern-tags input,
+.pattern-timeframe {
+  width: 56px;
+  border: 0;
+  background: transparent;
+  color: var(--tone);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  outline: none;
+}
+
+.pattern-tags input::placeholder {
+  color: var(--tone);
+  opacity: 0.6;
+  text-transform: none;
+}
+
+.pattern-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 4px 1px 6px;
+  border: 1px solid var(--tone);
+  border-radius: 3px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pattern-tag button {
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--tone);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pattern-divider {
+  color: var(--tone);
+  font-size: 18px;
+  font-weight: 700;
+  user-select: none;
+}
+
+.pattern-timeframe {
+  width: auto;
+  min-height: 28px;
+  padding: 2px 4px;
+  border: 1px solid var(--tone);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.pattern-timeframe option {
+  background: var(--bg);
+  color: var(--text-h);
+}
+
+.pattern-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.pattern-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.pattern-pick {
+  display: flex;
+  flex: 1;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+}
+
+/* Save is a green check, clear and delete a red cross. */
+.pattern-icon {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  background: transparent;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.pattern-save {
+  color: #26a69a;
+}
+
+.pattern-clear {
+  color: #ef5350;
+}
+
+.pattern-save:hover:not(:disabled),
+.pattern-clear:hover:not(:disabled) {
+  color: #fff;
+}
+
+.pattern-save:hover:not(:disabled) {
+  background: #26a69a;
+}
+
+.pattern-clear:hover:not(:disabled) {
+  background: #ef5350;
+}
+
+.pattern-icon:disabled {
+  cursor: default;
+  opacity: 0.4;
 }

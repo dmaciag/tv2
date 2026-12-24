@@ -1,9 +1,7 @@
 import { useMemo } from 'react'
 import {
   AllCommunityModule,
-  colorSchemeDarkBlue,
   ModuleRegistry,
-  themeQuartz,
   type ColDef,
   type ICellRendererParams,
   type RowDragEndEvent,
@@ -18,6 +16,7 @@ import {
   type ChartTimeframe,
 } from '../types/candle'
 import type { Theme } from '../types/theme'
+import { compactGridTheme, openFilterOnHeaderDoubleClick } from './gridCompact'
 import './SavedViewsGrid.css'
 
 ModuleRegistry.registerModules([AllCommunityModule])
@@ -165,7 +164,7 @@ export function SavedViewsGrid({ theme, views, panels, onOpen, onDelete, onReord
   )
 
   const gridTheme = useMemo(
-    () => (theme === 'dark' ? themeQuartz.withPart(colorSchemeDarkBlue) : themeQuartz),
+    () => compactGridTheme(theme),
     [theme],
   )
 
@@ -180,10 +179,11 @@ export function SavedViewsGrid({ theme, views, panels, onOpen, onDelete, onReord
       <h2>Saved views</h2>
       <AgGridReact<SavedView>
         theme={gridTheme}
+        onGridReady={openFilterOnHeaderDoubleClick}
         rowData={views}
         columnDefs={columnDefs}
         getRowId={(p) => String(p.data.id)}
-        defaultColDef={{ sortable: false, filter: true, resizable: true }}
+        defaultColDef={{ sortable: false, filter: true, resizable: true, suppressHeaderFilterButton: true }}
         rowDragManaged
         onRowDragEnd={handleRowDragEnd}
         domLayout="autoHeight"
