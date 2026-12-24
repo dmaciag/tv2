@@ -237,7 +237,7 @@ interface Props {
   /** A drawn Fib was dragged. Leave out while it must not be edited. */
   onChangeFib?: (points: ChartPoint[]) => void
   onRemoveFib?: () => void
-  /** A drawn Fib level was right-clicked. */
+  /** A drawn Fib level was right-clicked or double-clicked. */
   onConfigureFib?: () => void
   /** Laid over the chart. */
   children?: ReactNode
@@ -525,6 +525,7 @@ export function PriceChart({
       onConfigureFibRef.current?.()
     }
     container.addEventListener('contextmenu', configureFib)
+    container.addEventListener('dblclick', configureFib)
 
     // Clicks that pick a bar, read from the pointer: the chart's own click event is not sent for a
     // second click that follows quickly, which is normal when picking a top and then a bottom.
@@ -597,6 +598,7 @@ export function PriceChart({
       window.removeEventListener('pointerup', endVerticalDrag)
       window.removeEventListener('pointercancel', endVerticalDrag)
       container.removeEventListener('contextmenu', configureFib)
+      container.removeEventListener('dblclick', configureFib)
       container.removeEventListener('pointerdown', press)
       container.removeEventListener('pointerup', pickClick)
       chart.remove()

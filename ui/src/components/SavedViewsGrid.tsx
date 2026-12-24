@@ -62,7 +62,7 @@ export function SavedViewsGrid({ theme, views, panels, onOpen, onDelete, onReord
       {
         field: 'ticker',
         headerName: 'Ticker',
-        flex: 1.4,
+        flex: 3.1,
         minWidth: 120,
         rowDrag: true,
         // A dual chart shows both inputs, and can be filtered by either.

@@ -8,6 +8,11 @@
   color: CanvasText;
 }
 
+/* The saved views grid needs more room than the other dialogs. */
+.modal:has(.saved-views) {
+  width: min(1800px, 95vw);
+}
+
 .modal::backdrop {
   background: rgb(0 0 0 / 60%);
 }

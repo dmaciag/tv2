@@ -764,8 +764,8 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
             ),
           )}
         </div>
-        <button type="submit" disabled={loading}>
-          {loading ? 'Loading…' : 'Load'}
+        <button type="submit" className="go" disabled={loading}>
+          {loading ? 'Loading…' : 'Go'}
         </button>
         <label className="force-toggle" title="Re-download from yfinance instead of using the JSON cache">
           <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />
@@ -818,7 +818,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
             onConfigureFib()
           }}
           disabled={candles.length === 0}
-          title="Fib retracement: click the top, then the bottom. Drag it, its edges or corners to adjust; click it and press Delete to remove it. Right-click to set the levels."
+          title="Fib retracement: click the top, then the bottom. Drag it, its edges or corners to adjust; click it and press Delete to remove it. Double-click or right-click it to set the levels."
         >
           Fib
         </button>

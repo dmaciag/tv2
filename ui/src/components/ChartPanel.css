@@ -78,6 +78,11 @@
   color: var(--panel-active);
 }
 
+.chart-toolbar button.go {
+  border-color: #26a69a;
+  color: #26a69a;
+}
+
 .chart-toolbar button:disabled {
   opacity: 0.6;
   cursor: default;

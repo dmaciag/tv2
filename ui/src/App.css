@@ -114,10 +114,40 @@ main {
   cursor: pointer;
 }
 
-.saved-views-toggle,
 .fib-config-toggle {
   font-size: 12px;
   cursor: pointer;
+}
+
+/* Drawn like the Layout dropdown beside it: same box, text and chevron. */
+.layout-bar select,
+.layout-bar .saved-views-toggle {
+  box-sizing: border-box;
+  height: 29px;
+  border: 1px solid light-dark(#767676, #858585);
+  background: var(--bg);
+  color: inherit;
+}
+
+.saved-views-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: inherit;
+  font-size: 13px;
+  padding: 0 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.saved-views-toggle::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  margin: -3px 3px 0;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
 }
 
 /* Narrow panels: keep each legend on one line so the charts stay level (the full ticker is in the box above). */
