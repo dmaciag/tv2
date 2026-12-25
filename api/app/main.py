@@ -13,6 +13,7 @@ from app.routers import (
     fib_router,
     fractal_router,
     indicator_router,
+    ipo_router,
     pattern_router,
     ratio_match_router,
     saved_view_router,
@@ -53,6 +54,7 @@ app.include_router(shape_scan_router.router)
 app.include_router(shape_recognition_router.router)
 app.include_router(ratio_match_router.router)
 app.include_router(chart_matching_router.router)
+app.include_router(ipo_router.router)
 
 
 @app.get("/api/health")

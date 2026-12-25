@@ -3,9 +3,28 @@
   text-align: left;
 }
 
+.saved-views-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
 .saved-views h2 {
-  margin: 0 0 8px;
+  margin: 0;
   font-size: 16px;
+}
+
+.saved-views-header input {
+  width: 220px;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid #787b86;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
 }
 
 .saved-view-actions {
@@ -64,4 +83,18 @@
   border-color: #2962ff;
   background: #2962ff;
   color: #ffffff;
+}
+
+/* Delete is a solid dash, drawn so it doesn't depend on the font. */
+.saved-view-actions button.delete {
+  width: 30px;
+  padding: 0;
+}
+
+.saved-view-actions button.delete::before {
+  content: '';
+  width: 14px;
+  height: 3px;
+  border-radius: 1px;
+  background: currentColor;
 }

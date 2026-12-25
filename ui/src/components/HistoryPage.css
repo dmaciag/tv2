@@ -1,0 +1,105 @@
+.history-page {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-sizing: border-box;
+  height: calc(100vh - var(--nav-height));
+  padding: 12px 0;
+  text-align: left;
+  font-size: 14px;
+}
+
+.history-page > header,
+.history-views,
+.history-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.history-views,
+.history-buttons {
+  gap: 5px;
+}
+
+.history-buttons {
+  margin-left: auto;
+}
+
+.history-page h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.history-views button,
+.history-buttons button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: none;
+  color: var(--text-h);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.history-views button[aria-pressed='true'],
+.history-buttons button[aria-pressed='true'] {
+  border-color: #2962ff;
+  background: #2962ff;
+  color: #ffffff;
+}
+
+.history-error {
+  margin: 0;
+  color: #ef5350;
+}
+
+.history-body {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  min-height: 0;
+}
+
+.history-tools {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.history-tools button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: none;
+  color: var(--text-h);
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.history-tools button[aria-pressed='true'] {
+  border-color: #2962ff;
+  background: #2962ff;
+  color: #ffffff;
+}
+
+.history-tools button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.history-chart {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* The chart sets its own cursor on the canvas, so this has to outrank it. */
+.history-chart.drawing * {
+  cursor: crosshair !important;
+}

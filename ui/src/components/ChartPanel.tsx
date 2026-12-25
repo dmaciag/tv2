@@ -4,7 +4,8 @@ import type { ChartBoxes, MatchChart } from '../api/chartMatchingApi'
 import { chartStateApi, type ChartRef, type TimeRange } from '../api/chartStateApi'
 import { fractalApi, type FractalMatch } from '../api/fractalApi'
 import { indicatorApi } from '../api/indicatorApi'
-import { savedViewApi, type SavedViewInput } from '../api/savedViewApi'
+import { SavedViewPicker } from './SavedViewPicker'
+import { savedViewApi, type SavedView, type SavedViewInput } from '../api/savedViewApi'
 import { normalizeTicker, symbolApi } from '../api/symbolApi'
 import {
   EXPLODE_LABELS,
@@ -63,7 +64,7 @@ const syntheticKey = (ticker: string, timeframe: ChartTimeframe) => `${ticker}:$
 
 // The real timeframes along the bottom row, the calculated ones stacked above them.
 const TIMEFRAME_ROWS = 3
-// Every button with its grid column and row. Calculated timeframes marked `next` get a column after their real one.
+// Every button with its grid column and row. Calculated timeframes marked `next` get columns after their real one.
 const TIMEFRAME_BUTTONS = (() => {
   let column = 0
   return TIMEFRAMES.flatMap((real) => {
@@ -73,13 +74,9 @@ const TIMEFRAME_BUTTONS = (() => {
       ...mine.filter((s) => !('next' in s)).map((tf) => ({ tf, column: here, row: TIMEFRAME_ROWS - tf.row })),
       { tf: real, column: here, row: TIMEFRAME_ROWS },
     ]
-    column += 1
-    if (mine.some((s) => 'next' in s)) {
-      column += 1
-      buttons.push(
-        ...mine.filter((s) => 'next' in s).map((tf) => ({ tf, column: column, row: TIMEFRAME_ROWS - tf.row })),
-      )
-    }
+    const extra = mine.flatMap((tf) => ('next' in tf ? [{ tf, column: here + tf.next, row: TIMEFRAME_ROWS - tf.row }] : []))
+    buttons.push(...extra)
+    column = Math.max(here, ...extra.map((b) => b.column))
     return buttons
   })
 })()
@@ -136,7 +133,9 @@ interface Props {
   openRequest?: OpenRequest | null
   onSaveView: (view: SavedViewInput) => Promise<unknown>
   /** What is already in Saved views, so the same ticker and timeframe is not added twice. */
-  savedViews: SavedViewInput[]
+  savedViews: SavedView[]
+  /** Open a saved view in this chart. */
+  onOpenView: (view: SavedView, panelId: string) => void
   /** The chart the keyboard acts on. */
   selected: boolean
   onSelect: (panelId: string) => void
@@ -154,7 +153,7 @@ interface Props {
   matchBoxes?: ChartBoxes | null
 }
 
-export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveView, savedViews, selected, onSelect, fibLevels, onConfigureFib, patternSettingsVersion, onConfigurePatterns, theme, onToggleTheme, matching = false, onMatchSeries, matchBoxes = null }: Props) {
+export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveView, savedViews, onOpenView, selected, onSelect, fibLevels, onConfigureFib, patternSettingsVersion, onConfigurePatterns, theme, onToggleTheme, matching = false, onMatchSeries, matchBoxes = null }: Props) {
   // The top, then the bottom; `hover` follows the mouse while the bottom is still to be picked.
   const [fib, setFib] = useState<{ points: ChartPoint[]; hover: ChartPoint | null } | null>(null)
   // Everything this chart has shown since the page loaded, and where undo has got to in it.
@@ -693,7 +692,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
 
   function handleSaveView() {
     if (!loaded || candles.length === 0) return
-    // "Add" always saves the real chart, even while exploded bars are showing.
+    // "Save" always saves the real chart, even while exploded bars are showing.
     const real = loaded.data.candles
     const range = (explosion ? explosion.returnRange : rangesRef.current.get(realRangeKey())) ?? {
       from: real[0].time,
@@ -780,13 +779,16 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
       onFocusCapture={() => onSelect(panelId)}
     >
       <form className="chart-toolbar" onSubmit={handleSubmit}>
-        <input
-          className="ticker-input"
-          placeholder="Ticker or formula, e.g. AAPL or TTD/(AAPL^0.5*MSFT^0.5)"
-          value={tickerInput}
-          onChange={(e) => setTickerInput(e.target.value)}
-          aria-label="Ticker"
-        />
+        <div className="ticker-search">
+          <SavedViewPicker views={savedViews} onPick={(view) => onOpenView(view, panelId)} />
+          <input
+            className="ticker-input"
+            placeholder="Ticker or formula, e.g. AAPL or TTD/(AAPL^0.5*MSFT^0.5)"
+            value={tickerInput}
+            onChange={(e) => setTickerInput(e.target.value)}
+            aria-label="Ticker"
+          />
+        </div>
         {dualOn && (
           <>
             <input
@@ -832,14 +834,14 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
                   </button>
           ))}
         </div>
-        <button type="submit" disabled={loading}>
+        <button className="tint-blue" type="submit" disabled={loading}>
           {loading ? 'Loading…' : 'Load'}
         </button>
         <label className="force-toggle" title="Re-download from yfinance instead of using the JSON cache">
           <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} />
           Force
         </label>
-        <button
+        <button className="tint-green"
           type="button"
           onClick={handleSaveView}
           disabled={candles.length === 0 || saveStatus === 'saving' || alreadyAdded}
@@ -849,14 +851,14 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
               : `Save this chart's ticker, timeframe and visible window to Saved views. Open it again later in ${label}.`
           }
         >
-          {saveStatus === 'saved' ? 'Saved ✓' : saveStatus === 'failed' ? 'Save failed' : 'Add'}
+          {saveStatus === 'saved' ? 'Saved ✓' : saveStatus === 'failed' ? 'Save failed' : 'Save'}
         </button>
 
         <span className="toolbar-spacer" />
 
         <button
           type="button"
-          className={change ? 'active' : ''}
+          className={`tint-yellow ${change ? 'active' : ''}`}
           onClick={startChange}
           disabled={candles.length === 0}
           title="Pick a left and right bar, then drag that span up or down to see the indicators on the new prices. Temporary: nothing is saved."
@@ -892,7 +894,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         </button>
         <button
           type="button"
-          className={patternsOn && canFindShoes ? 'active' : ''}
+          className={`tint-red ${patternsOn && canFindShoes ? 'active' : ''}`}
           aria-pressed={patternsOn && canFindShoes}
           disabled={!canFindShoes}
           onClick={() => setPatternsOn((on) => !on)}
@@ -925,7 +927,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
 
         <button
           type="button"
-          className={zeroFactor !== null ? 'active' : ''}
+          className={`tint-red ${zeroFactor !== null ? 'active' : ''}`}
           onClick={handleZeroBase}
           disabled={candles.length === 0}
           title="Rescale every price so the lowest one now in view becomes 1. Click again for the real prices."
@@ -943,7 +945,7 @@ export function ChartPanel({ panelId, label, defaultChart, openRequest, onSaveVi
         <button type="button" onClick={() => setResetKey((k) => k + 1)} title="Fit all data">
           Reset
         </button>
-        <button
+        <button className="tint-orange"
           type="button"
           onClick={() => setOriginKey((k) => k + 1)}
           disabled={candles.length === 0}

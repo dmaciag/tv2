@@ -55,10 +55,69 @@
   background: var(--panel-bg);
 }
 
-.chart-toolbar .ticker-input {
+.chart-toolbar .ticker-search {
+  display: flex;
   flex: 1 1 220px;
+  flex-direction: column;
+  gap: 4px;
   min-width: 120px;
+}
+
+.saved-view-picker {
+  position: relative;
+}
+
+.chart-toolbar .saved-view-picker input {
+  width: 100%;
+  box-sizing: border-box;
+  height: 24px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+.saved-view-picker ul {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: 0;
+  right: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 2px 0 0;
+  padding: 4px 0;
+  list-style: none;
+  font-size: 12px;
+  background: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 4px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.saved-view-picker li {
+  padding: 4px 8px;
+  cursor: pointer;
+}
+
+.saved-view-picker li[aria-selected='true'] {
+  background: var(--panel-hover);
+}
+
+.saved-view-picker li.none {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.chart-toolbar .ticker-input {
+  width: 100%;
+  box-sizing: border-box;
   text-transform: uppercase;
+}
+
+/* The second ticker of a dual chart sits in the toolbar itself. */
+.chart-toolbar > .ticker-input {
+  flex: 1 1 220px;
+  width: auto;
+  min-width: 120px;
 }
 
 .chart-toolbar .ticker-input::placeholder {
@@ -396,3 +455,17 @@
 .chart-panel.dark .axis-tint.after-join {
   background: #30f0a0;
 }
+
+/* Coloured toolbar buttons. --tint is the border; yellow, red and purple colour the text too. */
+.chart-toolbar button.tint-blue { --tint: #2962ff; border-color: var(--tint); }
+.chart-toolbar button.tint-green { --tint: #22ab94; border-color: var(--tint); }
+.chart-toolbar button.tint-yellow { --tint: #a88a00; border-color: var(--tint); color: var(--tint); }
+.chart-panel.dark .chart-toolbar button.tint-yellow { --tint: #f5c518; }
+.chart-toolbar button.tint-red { --tint: #f23645; border-color: var(--tint); color: var(--tint); }
+.chart-toolbar .explode-control > button.tint-purple,
+.chart-toolbar .explode-control select { --tint: #9c27b0; border-color: var(--tint); color: var(--tint); }
+.chart-panel.dark .chart-toolbar .explode-control > button.tint-purple,
+.chart-panel.dark .chart-toolbar .explode-control select { --tint: #c77dff; }
+.chart-toolbar button.tint-orange { --tint: #f57c00; border-color: var(--tint); color: var(--tint); }
+/* The colour is taken, so a switched-on button is filled instead. */
+.chart-toolbar button[class*='tint-'].active { background: color-mix(in srgb, var(--tint) 22%, transparent); }

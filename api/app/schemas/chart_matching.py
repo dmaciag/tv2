@@ -43,7 +43,7 @@ class MatchMember(BaseModel):
     start: int
     end: int
     children: list[int]  # children in each piece
-    child_names: list[str] = []  # rise, drop, double top, double bottom, divergent low, divergent top
+    child_names: list[str] = []  # rise, drop, double top, double bottom; a move: rise, drop, drop to double bottom, ...
 
 
 class MatchGroup(BaseModel):

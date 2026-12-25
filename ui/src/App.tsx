@@ -5,6 +5,7 @@ import { fibApi, type FibLevel } from './api/fibApi'
 import { savedViewApi, type SavedView, type SavedViewInput } from './api/savedViewApi'
 import { ChartPanel, type OpenRequest } from './components/ChartPanel'
 import { FibConfigModal } from './components/FibConfigModal'
+import { HistoryPage } from './components/HistoryPage'
 import { Modal } from './components/Modal'
 import { NavMenu, type PageId } from './components/NavMenu'
 import { PatternConfigModal } from './components/PatternConfigModal'
@@ -145,7 +146,15 @@ function App() {
 
   const [defaults, setDefaults] = useState<Record<string, number>>({})
   useEffect(() => {
-    savedViewApi.defaults().then(setDefaults).catch(() => {})
+    savedViewApi
+      .defaults()
+      .then((loaded) => {
+        setDefaults(loaded)
+        // Start with as many charts as the highest one given a default; with none, the usual two.
+        const highest = Math.max(...PANELS.map((p, i) => (p.id in loaded ? i + 1 : 0)))
+        if (highest > 0) setChartCount(highest)
+      })
+      .catch(() => {})
   }, [])
   const setDefault = useCallback((panelId: string, viewId: number | null) => {
     savedViewApi.setDefault(panelId, viewId).then(setDefaults).catch(() => {})
@@ -244,6 +253,7 @@ function App() {
                   openRequest={openRequests[panel.id] ?? null}
                   onSaveView={saveView}
                   savedViews={views}
+                  onOpenView={openView}
                   selected={page === 'charts' && panel.id === selectedPanel}
                   onSelect={setSelectedPanel}
                   fibLevels={fibLevels}
@@ -269,6 +279,9 @@ function App() {
         <div className={`page ${page === 'shape-recognition' ? '' : 'hidden'}`}>
           <RatioMatchPage theme={theme} />
         </div>
+        <div className={`page ${page === 'history' ? '' : 'hidden'}`}>
+          <HistoryPage theme={theme} />
+        </div>
       </div>
       {configuringFib && (
         <FibConfigModal
@@ -289,7 +302,7 @@ function App() {
         />
       )}
       {showViews && (
-        <Modal label="Saved views" onClose={() => setShowViews(false)}>
+        <Modal label="Saved views" className="wide" onClose={() => setShowViews(false)}>
           <SavedViewsGrid
             theme={theme}
             views={views}

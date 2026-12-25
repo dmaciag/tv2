@@ -5,10 +5,12 @@ interface Props {
   label: string
   onClose: () => void
   children: ReactNode
+  /** Extra class for the dialog, e.g. to size it. */
+  className?: string
 }
 
 /** A dialog over the page. Closes on ×, Escape or a click outside it. */
-export function Modal({ label, onClose, children }: Props) {
+export function Modal({ label, onClose, children, className = '' }: Props) {
   const ref = useRef<HTMLDialogElement>(null)
 
   useEffect(() => {
@@ -18,7 +20,7 @@ export function Modal({ label, onClose, children }: Props) {
   return (
     <dialog
       ref={ref}
-      className="modal"
+      className={`modal ${className}`}
       aria-label={label}
       onCancel={(e) => {
         e.preventDefault()

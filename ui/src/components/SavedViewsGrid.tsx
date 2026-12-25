@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AllCommunityModule,
   ModuleRegistry,
@@ -8,40 +8,12 @@ import {
 } from 'ag-grid-community'
 import { AgGridReact } from 'ag-grid-react'
 import type { SavedView } from '../api/savedViewApi'
-import {
-  INTERVAL_LABELS,
-  INTRADAY_TIMEFRAMES,
-  isSynthetic,
-  SYNTHETIC_BY_VALUE,
-  type ChartTimeframe,
-} from '../types/candle'
 import type { Theme } from '../types/theme'
 import { compactGridTheme, openFilterOnHeaderDoubleClick } from './gridCompact'
+import { formatTime, hasClock, matchesTicker, timeframeLabel } from './savedViewLabels'
 import './SavedViewsGrid.css'
 
 ModuleRegistry.registerModules([AllCommunityModule])
-
-// Only the first two charts can be given a default view.
-const DEFAULTABLE = 2
-
-
-function timeframeLabel(tf: ChartTimeframe) {
-  return isSynthetic(tf) ? `${SYNTHETIC_BY_VALUE[tf].label} (synthetic)` : INTERVAL_LABELS[tf]
-}
-
-function hasClock(tf: ChartTimeframe) {
-  return INTRADAY_TIMEFRAMES.has(isSynthetic(tf) ? SYNTHETIC_BY_VALUE[tf].base : tf)
-}
-
-function formatTime(seconds: number, withClock: boolean) {
-  return new Date(seconds * 1000).toLocaleString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    ...(withClock && { hour: '2-digit', minute: '2-digit' }),
-    timeZone: 'UTC',
-  })
-}
 
 interface Props {
   theme: Theme
@@ -56,25 +28,31 @@ interface Props {
 }
 
 export function SavedViewsGrid({ theme, views, panels, onOpen, onDelete, onReorder, defaults, onSetDefault }: Props) {
+  const gridRef = useRef<AgGridReact<SavedView>>(null)
+  const [search, setSearch] = useState('')
+  useEffect(() => {
+    gridRef.current?.api?.onFilterChanged()
+  }, [search])
+
   const columnDefs = useMemo<ColDef<SavedView>[]>(
     () => [
       {
+        field: 'interval',
+        headerName: 'Timeframe',
+        flex: 0.7,
+        minWidth: 100,
+        valueFormatter: (p) => (p.value ? timeframeLabel(p.value) : ''),
+      },
+      {
         field: 'ticker',
         headerName: 'Ticker',
-        flex: 1.4,
-        minWidth: 120,
+        flex: 2.8,
+        minWidth: 240,
         rowDrag: true,
         // A dual chart shows both inputs, and can be filtered by either.
         valueGetter: (p) => (p.data?.ticker2 ? `${p.data.ticker} → ${p.data.ticker2}` : p.data?.ticker),
       },
-      { field: 'join_date', headerName: 'Join date', flex: 0.9, minWidth: 110 },
-      {
-        field: 'interval',
-        headerName: 'Timeframe',
-        flex: 1,
-        minWidth: 110,
-        valueFormatter: (p) => (p.value ? timeframeLabel(p.value) : ''),
-      },
+      { field: 'join_date', headerName: 'Join date', width: 100, minWidth: 100 },
       {
         field: 'from',
         headerName: 'From',
@@ -104,12 +82,12 @@ export function SavedViewsGrid({ theme, views, panels, onOpen, onDelete, onReord
         colId: 'default',
         sortable: false,
         filter: false,
-        minWidth: 130,
-        flex: 0.9,
+        minWidth: 30 + 36 * panels.length, // a numbered button per chart
+        flex: 1.1,
         cellRenderer: (p: ICellRendererParams<SavedView>) =>
           p.data && (
             <div className="saved-view-actions">
-              {panels.slice(0, DEFAULTABLE).map((panel, i) => {
+              {panels.map((panel, i) => {
                 const on = defaults[panel.id] === p.data!.id
                 return (
                   <button
@@ -153,9 +131,13 @@ export function SavedViewsGrid({ theme, views, panels, onOpen, onDelete, onReord
                   {i + 1}
                 </button>
               ))}
-              <button type="button" className="danger" onClick={() => onDelete(p.data!)}>
-                Delete
-              </button>
+              <button
+                type="button"
+                className="danger delete"
+                title="Delete"
+                aria-label="Delete"
+                onClick={() => onDelete(p.data!)}
+              />
             </div>
           ),
       },
@@ -176,8 +158,21 @@ export function SavedViewsGrid({ theme, views, panels, onOpen, onDelete, onReord
 
   return (
     <section className="saved-views">
-      <h2>Saved views</h2>
+      <div className="saved-views-header">
+        <h2>Saved views</h2>
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Filter by ticker"
+          aria-label="Filter saved views by ticker"
+        />
+      </div>
       <AgGridReact<SavedView>
+        ref={gridRef}
+        // An outside filter keeps every row in the grid, so reordering still saves all of them.
+        isExternalFilterPresent={() => search.trim() !== ''}
+        doesExternalFilterPass={(node) => !!node.data && matchesTicker(node.data, search)}
         theme={gridTheme}
         onGridReady={openFilterOnHeaderDoubleClick}
         rowData={views}
@@ -187,7 +182,7 @@ export function SavedViewsGrid({ theme, views, panels, onOpen, onDelete, onReord
         rowDragManaged
         onRowDragEnd={handleRowDragEnd}
         domLayout="autoHeight"
-        overlayNoRowsTemplate="No saved views yet. Press Add on a chart to save its ticker, timeframe and window."
+        overlayNoRowsTemplate="No saved views yet. Press Save on a chart to save its ticker, timeframe and window."
       />
     </section>
   )

@@ -8,6 +8,12 @@
   color: CanvasText;
 }
 
+/* Half as wide again as the other dialogs, as far as the window allows. */
+.modal.wide {
+  width: min(1800px, 98vw);
+  max-width: 98vw;
+}
+
 .modal::backdrop {
   background: rgb(0 0 0 / 60%);
 }

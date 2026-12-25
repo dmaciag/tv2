@@ -1,4 +1,4 @@
-"""Matching on the Superchart: children composed and matched first, then the parents they belong to."""
+"""Matching on the Superchart: price and MACD by their moves, ADX and DI children first."""
 
 import unittest
 
@@ -31,77 +31,93 @@ def chart(id_, y, macd=None, scale=1.0):
 PRICE = path(0, 0.6, 0.35, 1.0, 0.45, 0.7, -0.6)
 # One long fall: a single leg, so no price shape of two or more legs.
 OTHER = path(0, -1.0, -0.8, -1.6)
-# MACD: a mountain from a low to a low with two tops at one level inside, then a last mountain to the edge.
+# Two tops at one level between two lows.
 DOUBLE_TOP = path(0, -1, 1, 0.65, 1, -1, 0.3)
 
 
 class ComposeTest(unittest.TestCase):
     def test_double_top_is_one_child(self):
-        first, last = cm.mountains(DOUBLE_TOP)
-        self.assertEqual(first.names, ("rise", "double top", "drop"))
-        self.assertEqual((first.start, first.end), (40, 200))  # low to low
-        self.assertEqual(last.end, len(DOUBLE_TOP) - 1)  # the last mountain runs to the right edge
-
-    def test_divergent_low_is_one_child(self):
-        # The MACD makes a higher low while price makes a lower low.
-        macd = path(0, -1, 0.0, -0.4, 1.0, -1.2, 0)
-        price = path(0, -1, 0.0, -1.4, 1.0, -1.6, 0)
-        self.assertEqual(cm.mountains(macd, 0, price)[0].names, ("divergent low", "rise", "drop"))
-        # Without the price going the other way it is a plain rise and drop.
-        self.assertEqual(cm.mountains(macd, 0, macd)[0].names[0], "rise")
+        y = path(-1, 1, 0.65, 1, -1)
+        self.assertEqual([c.name for c in cm.compose(y, 0, len(y) - 1, cm.turns(y, 0.1))],
+                         ["rise", "double top", "drop"])
 
     def test_children_tile_their_parent(self):
-        for part in cm.legs(PRICE) + cm.mountains(DOUBLE_TOP):
+        for part in cm.legs(PRICE) + cm.legs(DOUBLE_TOP):
             self.assertEqual(part.kids[0].start, part.start)
             self.assertEqual(part.kids[-1].end, part.end)
             for a, b in zip(part.kids, part.kids[1:]):
                 self.assertEqual(a.end, b.start)
 
-    def test_price_children(self):
+    def test_leg_children(self):
         self.assertEqual([(p.label, p.names) for p in cm.legs(PRICE)],
                          [("rise", ("rise", "drop", "rise")), ("fall", ("drop", "rise", "drop"))])
 
 
-class MatchTest(unittest.TestCase):
-    def test_children_first_then_parent(self):
-        a, = [s for s in cm.shapes("a", "price", PRICE) if len(s.legs) == 2]
-        b, = [s for s in cm.shapes("b", "price", PRICE * 2) if len(s.legs) == 2]
-        self.assertLess(cm.compare(a, b).max(), 0.05)
-        # Same parent legs, rise then fall, but none of the children pair: the parents are never compared.
-        plain, = [s for s in cm.shapes("c", "price", path(0, 1.0, -0.6, bars=80)) if len(s.legs) == 2]
-        self.assertEqual(plain.parents, a.parents)
-        e = cm.compare(a, plain)
-        self.assertTrue(e is None or 1 - e.max() < cm.MIN_SIMILARITY)
+class MovesTest(unittest.TestCase):
+    def run_of(self, y, n, kind="price", other=None):
+        """The run of n moves over the whole series."""
+        return next(s for s in cm.shapes("x", kind, np.asarray(y, dtype=float), 0, other)
+                    if len(s.legs) == n and s.start == 0 and s.end == len(y) - 1)
 
-    def test_same_shape_on_two_charts_with_numbered_children(self):
+    def test_turns_are_named(self):
+        names = [p.kids[0].name for p in self.run_of(DOUBLE_TOP, 6, "macd").legs]
+        self.assertEqual(names, ["drop", "rise", "drop", "rise to double top", "drop", "rise"])
+        # The MACD makes a higher low while price makes a lower low.
+        macd, price = path(0.5, -1, 1, -0.6, 0.5), path(0.5, -1, 1, -1.4, 0.5)
+        self.assertEqual(self.run_of(macd, 4, "macd", price).legs[2].kids[0].name, "drop to divergent low")
+        self.assertEqual(self.run_of(macd, 4, "macd", macd).legs[2].kids[0].name, "drop")
+
+    def test_noise_and_length_do_not_hide_a_shape(self):
+        rng = np.random.default_rng(0)
+        long = path(0, -1.0, -0.4, -0.9, 0.2, -1.5, bars=60)
+        long = long + 0.02 * rng.normal(size=len(long))
+        g = next(g for g in cm.match([chart("1", long), chart("2", path(0, -1.0, -0.4, -0.9, 0.2, -1.5))]).groups
+                 if g.kind == "price")
+        self.assertEqual(g.legs, ["fall", "rise", "fall", "rise", "fall"])
+        self.assertGreater(g.similarity, 0.85)
+
+    def test_same_moves_other_proportions_fail(self):
+        # An even hill is not a quick pop and a long slide.
+        hill = self.run_of(np.r_[np.linspace(0, 1, 50), np.linspace(1, 0, 50)[1:]], 2)
+        pop = self.run_of(np.r_[np.linspace(0, 1, 20), np.linspace(1, 0, 80)[1:]], 2)
+        self.assertLess(1 - cm.compare(hill, pop).max(), cm.needed(hill))
+
+    def test_every_move_is_boxed_and_numbered(self):
         result = cm.match([chart("1", PRICE), chart("2", OTHER), chart("3", PRICE * 1.5, scale=40)])
         g = next(g for g in result.groups if g.kind == "price")
         self.assertEqual({m.chart for m in g.members}, {"1", "3"})
         self.assertEqual(g.missing, ["Open 2"])
-        self.assertIn("Children matched first", g.explanation)
-        names = ["rise", "drop", "rise", "drop", "rise", "drop"]
         for c in ("1", "3"):
             mine = [b for b in result.charts[c].price if b.label.startswith(g.letter)]
-            parent = [b for b in mine if not b.dashed]
-            kids = {b.label for b in mine if b.dashed}
-            self.assertEqual(len(parent), 1)
-            # Every child is boxed inside the parent, with the same number on both charts.
-            self.assertEqual(kids, {f"{g.letter}{i} {n}" for i, n in enumerate(names, 1)})
-            for b in mine:
-                self.assertGreaterEqual(b.start, parent[0].start)
-                self.assertLessEqual(b.end, parent[0].end)
+            parent, = [b for b in mine if not b.dashed]
+            kids = [b for b in mine if b.dashed]
+            self.assertEqual([b.label for b in kids],
+                             [f"{g.letter}{x}" for x in ("1 ↑", "2 ↓", "3 ↑", "4 ↓ double bottom", "5 ↑", "6 ↓")])
+            self.assertEqual((kids[0].start, kids[-1].end), (parent.start, parent.end))
 
-    def test_macd_mountains_match_on_children(self):
+    def test_macd_matches_by_moves(self):
         result = cm.match([chart("1", PRICE, macd=DOUBLE_TOP), chart("2", OTHER, macd=-DOUBLE_TOP),
                            chart("3", PRICE, macd=DOUBLE_TOP * 3)])
         g = next(g for g in result.groups if g.kind == "macd")
         self.assertEqual({m.chart for m in g.members}, {"1", "3"})
         self.assertIn("double top", g.explanation)
 
+
+class MatchTest(unittest.TestCase):
+    def test_children_first_then_parent(self):
+        a, = [s for s in cm.shapes("a", "adx", PRICE) if len(s.legs) == 2]
+        b, = [s for s in cm.shapes("b", "adx", PRICE * 2) if len(s.legs) == 2]
+        self.assertLess(cm.compare(a, b).max(), 0.05)
+        # Same parent legs, rise then fall, but none of the children pair: the parents are never compared.
+        plain, = [s for s in cm.shapes("c", "adx", path(0, 1.0, -0.6, bars=80)) if len(s.legs) == 2]
+        self.assertEqual(plain.parents, a.parents)
+        e = cm.compare(a, plain)
+        self.assertTrue(e is None or 1 - e.max() < cm.MIN_SIMILARITY)
+
     def test_choppy_copy_fails(self):
-        smooth, = [s for s in cm.shapes("a", "price", PRICE) if len(s.legs) == 2]
+        smooth, = [s for s in cm.shapes("a", "adx", PRICE) if len(s.legs) == 2]
         noisy = PRICE + 0.03 * np.sin(np.arange(len(PRICE)) * 1.7)
-        rough = [s for s in cm.shapes("b", "price", noisy) if s.parents == smooth.parents]
+        rough = [s for s in cm.shapes("b", "adx", noisy) if s.parents == smooth.parents]
         self.assertTrue(rough)
         for s in rough:
             e = cm.compare(smooth, s)

@@ -25,38 +25,50 @@ Each chart contributes up to four series, over the bars on screen only (pan or z
 A series with fewer than 30 finite bars on screen is left out. Indicator warm-up bars are dropped. Series are only
 compared with the same series on another chart: price with price, MACD with MACD.
 
-## Order: children first, then the parent
+## Two ways to compare
 
-A parent never matches on its own outline. Its children are composed and matched first, child for child; only a
-parent whose children match is compared as a whole. Every parent box is drawn with its children boxed inside it.
+- **Price and MACD: moves.** Raw bars are noisy, so the outline decides and small wiggles never have to agree.
+- **ADX and +DI − −DI: children first, then the parent.** These lines are smooth, so every turn inside counts.
 
-## 1. Parents
+# Price and MACD: moves
 
-- **Price, ADX, +DI − −DI: legs.** The Recognize splitter (`hierarchical_shape_service.children`) cuts the series at
-  counter-moves of 18% of its range on screen. Each leg is a **rise**, a **fall**, or **flat** when its net move is
-  under 10% of the range; neighbours with one label merge. A parent is a run of 2 to 4 legs.
-- **MACD: mountains.** From one major MACD low (prominence of at least 25% of the MACD's range on screen) to the
-  next. The last mountain runs to the right edge. A parent is a run of 1 to 3 mountains.
+1. **Turns.** The Recognize splitter finds the turns that end a move, at five sizes: counter-moves of 10%, 14%, 20%,
+   28% and 40% of the series' range on screen. A shape that is hidden at one size is seen at another.
+2. **Runs.** Every run of 2 to 7 moves (rise, drop, rise, …) covering at least 15% of the bars is a candidate.
+3. **Comparison.** Two runs with the same moves in the same order are laid over each other, turn on turn, each
+   scaled to its own range and length:
+   - **turn heights**: 2.5 × the RMS difference
+   - **turn times**: 2 × the largest difference, so an even hill never matches a quick pop and a long slide
+   - **outline**: 3 × the RMS difference of the paths, 16 points per move
+4. **Similarity** = 1 − the largest of the three. Two moves need 80%, three 75%, four or more 70%: the fewer the
+   moves, the more often they agree by chance.
+5. **Names.** A move that ends level (8% of the range) with the last turn of its kind ends in a **double top** or
+   **double bottom**. One that ends higher or lower while the other series (price for the MACD, the MACD for price)
+   goes the opposite way, each by 5% of its range, ends in a **divergent top** or **divergent low**. Names are shown;
+   they do not decide a match.
 
-A parent must cover at least 15% of the bars on screen.
+# ADX and +DI − −DI: children first
+
+A parent never matches on its own outline. Its children are matched first, child for child; only a parent whose
+children match is compared as a whole.
+
+## 1. Parents: legs
+
+The Recognize splitter (`hierarchical_shape_service.children`) cuts the series at counter-moves of 18% of its range
+on screen. Each leg is a **rise**, a **fall**, or **flat** when its net move is under 10% of the range; neighbours
+with one label merge. A parent is a run of 2 to 4 legs covering at least 15% of the bars on screen.
 
 ## 2. Children
 
-Inside each leg or mountain, its turns are found by its own range: a peak or trough with a prominence of 15% of
-the piece's range. The piece's own ends count as turns too, so a mountain starts at a low and a fall at a top. The
-turns are then composed into children, left to right, tiling the piece:
+Inside each leg its turns are found by its own range: a peak or trough with a prominence of 15% of it. The leg's own
+ends count as turns too. The turns are composed into children, left to right, tiling the leg:
 
 | Child | Turns |
 |---|---|
-| **double top** | two tops within 8% of the piece's range of each other, with the dip between: one child |
+| **double top** | two tops within 8% of the leg's range of each other, with the dip between: one child |
 | **double bottom** | two lows within 8%, with the bounce between: one child |
-| **divergent low** | two lows where this series and the other one go opposite ways (a higher MACD low while price makes a lower low, or the reverse), each by at least 5% of its own range: one child |
-| **divergent top** | the same for two tops |
 | **rise** | a trough to the next peak |
 | **drop** | a peak to the next trough |
-
-For the MACD the other series is price; for price it is the MACD. ADX and DI children are plain rises, drops,
-double tops and double bottoms.
 
 ## 3. Matching the children
 
@@ -78,22 +90,24 @@ If no child pairs, or the children score under 60%, the parents are not compared
 
 ## 4. Matching the parents
 
-Then the parents: for legs, the legs' sizes, durations, paths and smoothness; for mountains, the mountains' heights,
-lengths and the levels of their lows. **Similarity = 1 − the largest of all errors**, children and parent tests
-together. Pairs under 60% are dropped.
+Then the parents: the legs' sizes, durations, paths and smoothness. **Similarity = 1 − the largest of all errors**,
+children and parent tests together. Pairs under 60% are dropped.
+
+# All series
 
 ## 5. Groups
 
 The closest pairs join first. A group holds at most one shape per chart, and a shape joins only if it passes
-against every member. Groups are ranked by charts × children that every member pairs, then by similarity. A group is
+against every member. Groups are ranked by charts × children (or moves) that every member pairs, for price and MACD also × how far the similarity is above 50%, then by similarity. A group is
 drawn only if none of its shapes overlaps a better group's shape on the same chart and series by more than 30%. At
 most 3 groups per series.
 
 ## 6. What is drawn
 
 - The parent: a solid box in the group's color, labelled with its letter, series and legs, for example
-  `A Price ↑↓`, or `B MACD ⋀⋀` for two mountains.
-- Its children: dashed boxes inside it, numbered by the first member, for example `A2 double top`. A child paired on
+  `A Price ↑↓`.
+- Its moves or children: dashed boxes inside it, numbered by the first member, for example `A2 ↓` or
+  `A4 ↑ double top`. A child paired on
   another chart gets the same number there, so `A2` on two charts is the same child. A child left unpaired is grey,
   `drop · unmatched`.
 - The strip: the series, the parent, the charts with it and without it, the children matched on every member in
@@ -102,6 +116,6 @@ most 3 groups per series.
 ## Limits
 
 - Matching needs at least two open charts. With one, the strip says so.
-- The thresholds (18% leg split, 15% child turn, 25% mountain low, 8% level, 5% divergence, 15% span, 60%
-  similarity) are starting values, not tuned against judged examples. Tune them in `chart_matching_service.py`, and add the case to the tests.
+- The thresholds (18% leg split, 15% child turn, 8% level, 5% divergence, 15% span, the similarities) are starting values, not tuned against judged examples. Tune them in `chart_matching_service.py`, and add the case to the tests.
 - A chart with edited or exploded bars is matched as shown.
+- Unrelated charts do sometimes share an outline. A match says two shapes look alike, not that they are related.

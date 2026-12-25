@@ -40,7 +40,7 @@ export function ExplodeControl(props: Props) {
     <div className="explode-control" ref={ref}>
       <button
         type="button"
-        className={active ? 'active' : ''}
+        className={`tint-purple ${active ? 'active' : ''}`}
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={!targets.length || busy}
